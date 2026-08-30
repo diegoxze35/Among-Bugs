@@ -17,6 +17,7 @@ import org.ipn.mx.among.bugs.mapper.TriviaMapper;
 import org.ipn.mx.among.bugs.repository.player.PlayerRepository;
 import org.ipn.mx.among.bugs.repository.trivia.TriviaAttemptRepository;
 import org.ipn.mx.among.bugs.repository.trivia.TriviaRepository;
+import org.ipn.mx.among.bugs.service.MessageHelper;
 import org.ipn.mx.among.bugs.service.TriviaService;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -36,6 +37,7 @@ public class TriviaServiceImpl implements TriviaService {
 	private final TriviaRepository triviaRepository;
 	private final PlayerRepository playerRepository;
 	private final TriviaAttemptRepository triviaAttemptRepository;
+	private final MessageHelper messages;
 
 	@Override
 	@Transactional(readOnly = true)
@@ -65,7 +67,7 @@ public class TriviaServiceImpl implements TriviaService {
 	@Transactional(readOnly = true)
 	public TriviaWithQuestionsResponse getTriviaWithQuestions(Long triviaId) {
 		Trivia trivia = triviaRepository.findById(triviaId)
-			.orElseThrow(() -> new RuntimeException("Trivia no encontrada"));
+			.orElseThrow(() -> new RuntimeException(messages.get("trivia.not.found")));
 		return TriviaMapper.toDtoWithQuestions(trivia);
 	}
 
@@ -99,10 +101,10 @@ public class TriviaServiceImpl implements TriviaService {
 	@Transactional
 	public TriviaAttemptResponse submitAttempt(Long playerId, SubmitTriviaAttemptRequest request) {
 		Player player = playerRepository.findById(playerId)
-			.orElseThrow(() -> new RuntimeException("Jugador no encontrado"));
+			.orElseThrow(() -> new RuntimeException(messages.get("player.not.found")));
 
 		Trivia trivia = triviaRepository.findById(request.triviaId())
-			.orElseThrow(() -> new RuntimeException("Trivia no encontrada"));
+			.orElseThrow(() -> new RuntimeException(messages.get("trivia.not.found")));
 
 		// Buscar el mejor intento anterior del jugador para esta trivia
 		TriviaAttempt previousBest = triviaAttemptRepository
@@ -176,7 +178,7 @@ public class TriviaServiceImpl implements TriviaService {
 	@Transactional(readOnly = true)
 	public TriviaRankingResponse getTriviaRankings(Long triviaId) {
 		Trivia trivia = triviaRepository.findById(triviaId)
-			.orElseThrow(() -> new RuntimeException("Trivia no encontrada"));
+			.orElseThrow(() -> new RuntimeException(messages.get("trivia.not.found")));
 
 		List<TriviaAttempt> attempts = triviaAttemptRepository.findTopAttemptsByTriviaId(triviaId);
 

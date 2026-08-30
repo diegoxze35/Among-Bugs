@@ -14,6 +14,7 @@ import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import org.springframework.web.servlet.LocaleResolver;
 import org.springframework.web.servlet.i18n.AcceptHeaderLocaleResolver;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Executor;
 
@@ -35,7 +36,13 @@ public class AmongBugsConfiguration {
 	@Bean
 	public LocaleResolver localeResolver() {
 		AcceptHeaderLocaleResolver localeResolver = new AcceptHeaderLocaleResolver();
-		localeResolver.setDefaultLocale(Locale.ENGLISH);
+		localeResolver.setDefaultLocale(Locale.forLanguageTag("es-MX"));
+		localeResolver.setSupportedLocales(List.of(
+				Locale.forLanguageTag("es-MX"),
+				Locale.forLanguageTag("es"),
+				Locale.ENGLISH,
+				Locale.US
+		));
 		return localeResolver;
 	}
 

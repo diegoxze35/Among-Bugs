@@ -11,6 +11,7 @@ import org.ipn.mx.among.bugs.domain.entity.enums.TrickType;
 import org.ipn.mx.among.bugs.domain.entity.json.QuestionOption;
 import org.ipn.mx.among.bugs.repository.game.SoloGameSessionRepository;
 import org.ipn.mx.among.bugs.repository.trivia.TriviaRepository;
+import org.ipn.mx.among.bugs.service.MessageHelper;
 import org.ipn.mx.among.bugs.service.SoloGameService;
 import org.ipn.mx.among.bugs.service.TrickEngine;
 import org.ipn.mx.among.bugs.service.TriviaService;
@@ -31,6 +32,7 @@ public class SoloGameServiceImpl implements SoloGameService {
 	private final SoloGameSessionRepository sessionRepository;
 	private final TriviaRepository triviaRepository;
 	private final TriviaService triviaService;
+	private final MessageHelper messages;
 
 	@Override
 	@Transactional
@@ -58,7 +60,7 @@ public class SoloGameServiceImpl implements SoloGameService {
 		List<Question> questions = sortedQuestions(loadTrivia(session.getTriviaId()));
 
 		if (session.getCurrentQuestionIndex() >= questions.size()) {
-			throw new IllegalStateException("La sesión ya terminó");
+			throw new IllegalStateException(messages.get("solo.session.finished"));
 		}
 
 		Question question = questions.get(session.getCurrentQuestionIndex());
@@ -154,12 +156,12 @@ public class SoloGameServiceImpl implements SoloGameService {
 		return sessionRepository.findBySessionTokenAndPlayerIdAndStatus(
 						sessionToken, playerId, SessionStatus.ACTIVE
 				)
-				.orElseThrow(() -> new IllegalArgumentException("Sesión no encontrada o expirada"));
+				.orElseThrow(() -> new IllegalArgumentException(messages.get("solo.session.not.found")));
 	}
 
 	private Trivia loadTrivia(Long triviaId) {
 		return triviaRepository.findById(triviaId)
-				.orElseThrow(() -> new IllegalArgumentException("Trivia no encontrada"));
+				.orElseThrow(() -> new IllegalArgumentException(messages.get("trivia.not.found")));
 	}
 
 	private List<Question> sortedQuestions(Trivia trivia) {

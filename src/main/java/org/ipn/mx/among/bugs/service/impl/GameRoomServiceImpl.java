@@ -23,6 +23,7 @@ import org.ipn.mx.among.bugs.repository.player.PlayerRepository;
 import org.ipn.mx.among.bugs.repository.trivia.TriviaRepository;
 import org.ipn.mx.among.bugs.service.GameRoomService;
 import org.ipn.mx.among.bugs.service.GroqTriviaService;
+import org.ipn.mx.among.bugs.service.MessageHelper;
 import org.ipn.mx.among.bugs.service.RoomEventPublisher;
 import org.ipn.mx.among.bugs.service.TrickEngine;
 import org.springframework.stereotype.Service;
@@ -51,6 +52,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 	private final TriviaRepository triviaRepository;
 	private final RoomEventPublisher roomEventPublisher;
 	private final GroqTriviaService groqTriviaService;
+	private final MessageHelper messages;
 
 	private final Map<String, Map<Long, Long>> roundVotes = new ConcurrentHashMap<>();
 
@@ -61,12 +63,12 @@ public class GameRoomServiceImpl implements GameRoomService {
 				.map(room -> {
 					String hostName = playerRepository.findById(room.getHostPlayerId())
 							.map(Player::getUsername)
-							.orElse("Anfitrión");
+							.orElseGet(() -> messages.get("room.lobby.host.fallback"));
 					String title;
 					try {
 						title = loadTrivia(room.getTriviaId()).getTitle();
 					} catch (Exception e) {
-						title = "Sala " + room.getCode();
+						title = messages.get("room.lobby.title.fallback", room.getCode());
 					}
 					return new RoomLobbyItemResponse(
 							room.getCode(),
@@ -86,8 +88,11 @@ public class GameRoomServiceImpl implements GameRoomService {
 	public RoomCreatedResponse createRoom(Long playerId, CreateRoomRequest request) {
 		boolean hasTrivia = request.trivia() != null && request.trivia().questions() != null && !request.trivia().questions().isEmpty();
 		boolean hasGenerate = request.generate() != null && request.generate().prompt() != null && !request.generate().prompt().isBlank();
-		if (hasTrivia == hasGenerate) {
-			throw new IllegalArgumentException("Envía trivia personalizada O generación con IA, no ambas ni ninguna");
+		if (!hasTrivia && !hasGenerate) {
+			throw new IllegalArgumentException(messages.get("room.create.need.trivia"));
+		}
+		if (hasTrivia && hasGenerate) {
+			throw new IllegalArgumentException(messages.get("room.create.pick.one"));
 		}
 
 		Player host = loadPlayer(playerId);
@@ -142,10 +147,10 @@ public class GameRoomServiceImpl implements GameRoomService {
 	public RoomStateResponse joinRoom(Long playerId, String code) {
 		GameRoom room = loadRoom(code);
 		if (room.getStatus() != RoomStatus.LOBBY) {
-			throw new IllegalStateException("La sala ya inició la partida");
+			throw new IllegalStateException(messages.get("room.join.already.started"));
 		}
 		if (room.getPlayers().size() >= room.getMaxPlayers()) {
-			throw new IllegalStateException("La sala está llena");
+			throw new IllegalStateException(messages.get("room.join.full"));
 		}
 		if (room.getPlayers().stream().anyMatch(p -> p.getPlayerId().equals(playerId))) {
 			return toState(room, playerId);
@@ -173,13 +178,13 @@ public class GameRoomServiceImpl implements GameRoomService {
 	public RoomStateResponse startGame(Long playerId, String code) {
 		GameRoom room = loadRoom(code);
 		if (!room.getHostPlayerId().equals(playerId)) {
-			throw new IllegalStateException("Solo el anfitrión puede iniciar");
+			throw new IllegalStateException(messages.get("room.start.host.only"));
 		}
 		if (room.getStatus() != RoomStatus.LOBBY) {
-			throw new IllegalStateException("La partida ya comenzó");
+			throw new IllegalStateException(messages.get("room.start.already.started"));
 		}
 		if (playingPlayers(room).size() < MIN_PLAYERS_TO_START) {
-			throw new IllegalStateException("Se necesitan al menos 3 jugadores conectados");
+			throw new IllegalStateException(messages.get("room.start.min.players"));
 		}
 
 		assignTraitor(room);
@@ -205,7 +210,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 		boolean allowed = room.getHostPlayerId().equals(playerId)
 				|| room.getPlayers().stream().anyMatch(p -> p.getPlayerId().equals(playerId));
 		if (!allowed) {
-			throw new IllegalStateException("No perteneces a esta sala");
+			throw new IllegalStateException(messages.get("room.not.member"));
 		}
 
 		room.setStatus(RoomStatus.PLAYING);
@@ -226,7 +231,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 		GameRoom room = loadRoom(code);
 		assertPlayingParticipant(room, playerId);
 		if (room.getStatus() != RoomStatus.PLAYING) {
-			throw new IllegalStateException("No hay ronda activa");
+			throw new IllegalStateException(messages.get("room.round.inactive"));
 		}
 
 		RoomPlayer roomPlayer = findRoomPlayer(room, playerId);
@@ -246,7 +251,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 		}
 
 		if (room.getTeamScore() >= room.getTargetScore()) {
-			finishCrewWin(room, "¡Tripulación gana! Meta de puntos alcanzada.");
+			finishCrewWin(room, "room.win.crew.score");
 		} else if (allAliveAnswered(room)) {
 			afterRoundComplete(room);
 		}
@@ -264,15 +269,15 @@ public class GameRoomServiceImpl implements GameRoomService {
 		GameRoom room = loadRoom(code);
 		assertPlayingParticipant(room, playerId);
 		if (room.getMode() != GameMode.TEAM || room.getStatus() != RoomStatus.PLAYING) {
-			throw new IllegalStateException("Las trampas solo aplican durante una ronda");
+			throw new IllegalStateException(messages.get("room.trick.only.playing"));
 		}
 
 		RoomPlayer traitor = findRoomPlayer(room, playerId);
 		if (traitor.getRole() != PlayerRole.TRAITOR || !traitor.isAlive()) {
-			throw new IllegalStateException("Solo el traidor puede aplicar trampas");
+			throw new IllegalStateException(messages.get("room.trick.traitor.only"));
 		}
 		if (traitor.getTricksUsedThisRound() >= MAX_TRICKS_PER_ROUND) {
-			throw new IllegalStateException("Ya usaste las 3 trampas de esta ronda");
+			throw new IllegalStateException(messages.get("room.trick.limit"));
 		}
 
 		List<RoomPlayer> targets = playingPlayers(room).stream()
@@ -280,7 +285,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 				.filter(RoomPlayer::isAlive)
 				.toList();
 		if (targets.isEmpty()) {
-			throw new IllegalStateException("No hay jugadores a los que aplicar la trampa");
+			throw new IllegalStateException(messages.get("room.trick.no.targets"));
 		}
 
 		for (RoomPlayer target : targets) {
@@ -297,7 +302,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 							playerId,
 							target.getPlayerId(),
 							request.trickType(),
-							"Trampa global aplicada por el traidor",
+							messages.get("room.trick.applied"),
 							updatedQuestion
 					)
 			);
@@ -315,7 +320,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 		assertPlayingParticipant(room, playerId);
 		RoomPlayer player = findRoomPlayer(room, playerId);
 		if (player.getRole() != PlayerRole.TRAITOR) {
-			throw new IllegalStateException("Solo el traidor puede cambiar de interfaz");
+			throw new IllegalStateException(messages.get("room.traitor.ui.only"));
 		}
 		player.setTraitorUiMode(request.traitorUiMode());
 		GameRoom saved = roomRepository.save(room);
@@ -330,19 +335,19 @@ public class GameRoomServiceImpl implements GameRoomService {
 		GameRoom room = loadRoom(code);
 		assertPlayingParticipant(room, playerId);
 		if (room.getStatus() != RoomStatus.VOTING) {
-			throw new IllegalStateException("No hay votación activa");
+			throw new IllegalStateException(messages.get("room.vote.inactive"));
 		}
 
 		RoomPlayer voter = findRoomPlayer(room, playerId);
 		if (!voter.isAlive()) {
-			throw new IllegalStateException("No puedes votar");
+			throw new IllegalStateException(messages.get("room.vote.cannot"));
 		}
 
 		long voteValue = SKIP_VOTE;
 		if (!request.isSkip()) {
 			RoomPlayer target = findRoomPlayer(room, request.targetPlayerId());
 			if (!target.isAlive()) {
-				throw new IllegalStateException("Objetivo inválido");
+				throw new IllegalStateException(messages.get("room.vote.invalid.target"));
 			}
 			voteValue = target.getPlayerId();
 		}
@@ -372,7 +377,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 		boolean allowed = room.getHostPlayerId().equals(playerId)
 				|| room.getPlayers().stream().anyMatch(p -> p.getPlayerId().equals(playerId));
 		if (!allowed) {
-			throw new IllegalStateException("No perteneces a esta sala");
+			throw new IllegalStateException(messages.get("room.not.member"));
 		}
 
 		continueAfterEjection(room);
@@ -502,7 +507,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 		room.setEjectionRevealEndsAtMs(null);
 
 		if (Boolean.TRUE.equals(room.getLastEjectionWasTraitor())) {
-			finishCrewWin(room, "¡Tripulación gana! Expulsaron al traidor.");
+			finishCrewWin(room, "room.win.crew.eject");
 			return;
 		}
 
@@ -511,7 +516,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 			boolean traitorAlive = room.getPlayers().stream()
 					.anyMatch(p -> p.getPlayerId().equals(room.getTraitorPlayerId()) && p.isAlive());
 			if (traitorAlive) {
-				finishTraitorWin(room, "¡El traidor gana! Quedó en minoría numérica.");
+				finishTraitorWin(room, "room.win.traitor.numbers");
 				return;
 			}
 		}
@@ -521,14 +526,14 @@ public class GameRoomServiceImpl implements GameRoomService {
 		startRound(room);
 	}
 
-	private void finishCrewWin(GameRoom room, String message) {
+	private void finishCrewWin(GameRoom room, String messageKey) {
 		room.setStatus(RoomStatus.FINISHED);
-		room.setWinnerMessage(message);
+		room.setWinnerMessage(messageKey);
 	}
 
-	private void finishTraitorWin(GameRoom room, String message) {
+	private void finishTraitorWin(GameRoom room, String messageKey) {
 		room.setStatus(RoomStatus.FINISHED);
-		room.setWinnerMessage(message);
+		room.setWinnerMessage(messageKey);
 	}
 
 	private void cleanupEphemeralIfFinished(GameRoom room) {
@@ -697,6 +702,11 @@ public class GameRoomServiceImpl implements GameRoomService {
 			);
 		}
 
+		String winnerMessage = room.getWinnerMessage();
+		if (winnerMessage != null && winnerMessage.startsWith("room.")) {
+			winnerMessage = messages.get(winnerMessage);
+		}
+
 		return new RoomStateResponse(
 				room.getCode(),
 				room.getHostPlayerId(),
@@ -708,7 +718,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 				hideScores ? room.getTeamScore() : room.getTeamScore(),
 				room.getCurrentRound(),
 				room.getMaxPlayers(),
-				room.getWinnerMessage(),
+				winnerMessage,
 				players,
 				myQuestion,
 				projectionQuestion,
@@ -772,7 +782,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 
 	private void assertPlayingParticipant(GameRoom room, Long playerId) {
 		if (room.getHostPlayerId().equals(playerId)) {
-			throw new IllegalStateException("El anfitrion no participa en la partida");
+			throw new IllegalStateException(messages.get("room.host.no.play"));
 		}
 		findRoomPlayer(room, playerId);
 	}
@@ -808,29 +818,29 @@ public class GameRoomServiceImpl implements GameRoomService {
 		return loadTrivia(room.getTriviaId()).getQuestions().stream()
 				.filter(q -> q.getId().equals(questionId))
 				.findFirst()
-				.orElseThrow(() -> new IllegalStateException("Pregunta no encontrada"));
+				.orElseThrow(() -> new IllegalStateException(messages.get("room.question.not.found")));
 	}
 
 	private RoomPlayer findRoomPlayer(GameRoom room, Long playerId) {
 		return room.getPlayers().stream()
 				.filter(p -> p.getPlayerId().equals(playerId))
 				.findFirst()
-				.orElseThrow(() -> new IllegalArgumentException("Jugador no está en la sala"));
+				.orElseThrow(() -> new IllegalArgumentException(messages.get("room.player.not.in.room")));
 	}
 
 	private GameRoom loadRoom(String code) {
 		return roomRepository.findByCode(code.toUpperCase())
-				.orElseThrow(() -> new IllegalArgumentException("Sala no encontrada"));
+				.orElseThrow(() -> new IllegalArgumentException(messages.get("room.not.found")));
 	}
 
 	private Player loadPlayer(Long playerId) {
 		return playerRepository.findById(playerId)
-				.orElseThrow(() -> new IllegalArgumentException("Jugador no encontrado"));
+				.orElseThrow(() -> new IllegalArgumentException(messages.get("room.player.not.found")));
 	}
 
 	private Trivia loadTrivia(Long triviaId) {
 		return triviaRepository.findById(triviaId)
-				.orElseThrow(() -> new IllegalArgumentException("Trivia no encontrada"));
+				.orElseThrow(() -> new IllegalArgumentException(messages.get("room.trivia.not.found")));
 	}
 
 	private List<Question> sortedQuestions(Trivia trivia) {
@@ -850,7 +860,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 				return code.toString();
 			}
 		}
-		throw new IllegalStateException("No se pudo generar código de sala");
+		throw new IllegalStateException(messages.get("room.code.generate.failed"));
 	}
 
 	private String voteKey(String code, int round) {
@@ -862,10 +872,10 @@ public class GameRoomServiceImpl implements GameRoomService {
 			return null;
 		}
 		return switch (trickType) {
-			case REDUCE_TIME -> "El tiempo se ha reducido a la mitad";
-			case UPSIDE_DOWN -> "El texto está al revés";
-			case REVERSE_TEXT -> "El texto está invertido";
-			case SHUFFLE_WORDS -> "Las palabras están mezcladas";
+			case REDUCE_TIME -> messages.get("room.trick.msg.reduce_time");
+			case UPSIDE_DOWN -> messages.get("room.trick.msg.upside_down");
+			case REVERSE_TEXT -> messages.get("room.trick.msg.reverse_text");
+			case SHUFFLE_WORDS -> messages.get("room.trick.msg.shuffle_words");
 		};
 	}
 }

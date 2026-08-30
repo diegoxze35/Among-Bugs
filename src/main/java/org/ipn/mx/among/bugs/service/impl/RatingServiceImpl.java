@@ -10,6 +10,7 @@ import org.ipn.mx.among.bugs.domain.entity.Trivia;
 import org.ipn.mx.among.bugs.repository.player.PlayerRepository;
 import org.ipn.mx.among.bugs.repository.trivia.RatingRepository;
 import org.ipn.mx.among.bugs.repository.trivia.TriviaRepository;
+import org.ipn.mx.among.bugs.service.MessageHelper;
 import org.ipn.mx.among.bugs.service.RatingService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,17 +25,16 @@ public class RatingServiceImpl implements RatingService {
     private final RatingRepository ratingRepository;
     private final TriviaRepository triviaRepository;
     private final PlayerRepository playerRepository;
+    private final MessageHelper messages;
 
     @Override
     @Transactional
     public RatingResponse rateTrivia(Long triviaId, RatingRequest request, Long playerId) {
-        // Verificar que la trivia existe
         Trivia trivia = triviaRepository.findById(triviaId)
-                .orElseThrow(() -> new RuntimeException("Trivia no encontrada"));
+                .orElseThrow(() -> new RuntimeException(messages.get("trivia.not.found")));
 
-        // Verificar que el jugador existe
         Player player = playerRepository.findById(playerId)
-                .orElseThrow(() -> new RuntimeException("Jugador no encontrado"));
+                .orElseThrow(() -> new RuntimeException(messages.get("player.not.found")));
 
         // Verificar si ya existe un rating de este jugador para esta trivia
         Rating rating = ratingRepository.findByPlayerIdAndTriviaId(playerId, triviaId)
@@ -71,7 +71,7 @@ public class RatingServiceImpl implements RatingService {
     public TriviaRatingsResponse getTriviaRatings(Long triviaId) {
         // Verificar que la trivia existe
         Trivia trivia = triviaRepository.findById(triviaId)
-                .orElseThrow(() -> new RuntimeException("Trivia no encontrada"));
+                .orElseThrow(() -> new RuntimeException(messages.get("trivia.not.found")));
 
         // Obtener todos los ratings
         List<Rating> ratings = ratingRepository.findByTriviaIdOrderByCreatedAtDesc(triviaId);
@@ -110,11 +110,10 @@ public class RatingServiceImpl implements RatingService {
     @Transactional
     public void deleteRating(Long ratingId, Long playerId) {
         Rating rating = ratingRepository.findById(ratingId)
-                .orElseThrow(() -> new RuntimeException("Rating no encontrado"));
+                .orElseThrow(() -> new RuntimeException(messages.get("rating.not.found")));
 
-        // Verificar que el jugador es el autor del rating
         if (!rating.getPlayer().getId().equals(playerId)) {
-            throw new RuntimeException("Solo puedes eliminar tus propios ratings");
+            throw new RuntimeException(messages.get("rating.delete.own.only"));
         }
 
         ratingRepository.delete(rating);

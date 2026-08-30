@@ -10,6 +10,7 @@ import org.ipn.mx.among.bugs.domain.dto.request.trivia.GenerateTriviaRequest;
 import org.ipn.mx.among.bugs.domain.dto.request.trivia.QuestionOptionRequest;
 import org.ipn.mx.among.bugs.domain.dto.request.trivia.QuestionRequest;
 import org.ipn.mx.among.bugs.service.GroqTriviaService;
+import org.ipn.mx.among.bugs.service.MessageHelper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -57,18 +58,21 @@ public class GroqTriviaServiceImpl implements GroqTriviaService {
 	private final RestClient restClient;
 	private final ObjectMapper objectMapper;
 	private final Validator validator;
+	private final MessageHelper messages;
 	private final String apiKey;
 	private final String model;
 
 	public GroqTriviaServiceImpl(
 			ObjectMapper objectMapper,
 			Validator validator,
+			MessageHelper messages,
 			@Value("${groq.api-key:}") String apiKey,
 			@Value("${groq.model:openai/gpt-oss-120b}") String model,
 			@Value("${groq.api-url:https://api.groq.com/openai/v1/chat/completions}") String apiUrl
 	) {
 		this.objectMapper = objectMapper;
 		this.validator = validator;
+		this.messages = messages;
 		this.apiKey = apiKey == null ? "" : apiKey.trim();
 		this.model = model;
 		this.restClient = RestClient.builder()
@@ -79,7 +83,7 @@ public class GroqTriviaServiceImpl implements GroqTriviaService {
 	@Override
 	public CreateTriviaRequest generateTrivia(GenerateTriviaRequest request) {
 		if (apiKey.isBlank()) {
-			throw new IllegalStateException("GROQ_API_KEY no configurada. Agregala en el archivo .env del backend.");
+			throw new IllegalStateException(messages.get("groq.api.key.missing"));
 		}
 
 		String userPrompt = """
@@ -96,7 +100,7 @@ public class GroqTriviaServiceImpl implements GroqTriviaService {
 			throw ex;
 		} catch (Exception ex) {
 			log.error("Error generando trivia con Groq", ex);
-			throw new IllegalStateException("No se pudo generar la trivia con IA. Intenta de nuevo.");
+			throw new IllegalStateException(messages.get("groq.generate.failed"));
 		}
 	}
 
@@ -120,30 +124,28 @@ public class GroqTriviaServiceImpl implements GroqTriviaService {
 					.body(String.class);
 
 			if (response == null || response.isBlank()) {
-				throw new IllegalStateException("Groq no devolvio respuesta.");
+				throw new IllegalStateException(messages.get("groq.empty.response"));
 			}
 
 			JsonNode root = objectMapper.readTree(response);
 			JsonNode contentNode = root.path("choices").path(0).path("message").path("content");
 			if (contentNode.isMissingNode() || contentNode.asText().isBlank()) {
-				throw new IllegalStateException("Groq no devolvio contenido util.");
+				throw new IllegalStateException(messages.get("groq.empty.content"));
 			}
 			return contentNode.asText();
 		} catch (org.springframework.web.client.HttpClientErrorException ex) {
 			log.error("Error HTTP llamando a Groq: {}", ex.getResponseBodyAsString(), ex);
 			String groqMessage = extractGroqErrorMessage(ex.getResponseBodyAsString());
 			if (groqMessage.contains("model") || groqMessage.contains("Model")) {
-				throw new IllegalStateException(
-						"Modelo de Groq no disponible (" + model + "). Actualiza GROQ_MODEL en .env."
-				);
+				throw new IllegalStateException(messages.get("groq.contact.error", model));
 			}
-			throw new IllegalStateException("Error al contactar Groq: " + groqMessage);
+			throw new IllegalStateException(messages.get("groq.contact.error", groqMessage));
 		} catch (RestClientException ex) {
 			log.error("Error HTTP llamando a Groq", ex);
-			throw new IllegalStateException("Error al contactar Groq. Revisa tu API key y tu conexion.");
+			throw new IllegalStateException(messages.get("groq.contact.failed"));
 		} catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
 			log.error("Error parseando respuesta de Groq", ex);
-			throw new IllegalStateException("Groq devolvio una respuesta invalida.");
+			throw new IllegalStateException(messages.get("groq.invalid.response"));
 		}
 	}
 
@@ -160,7 +162,7 @@ public class GroqTriviaServiceImpl implements GroqTriviaService {
 		Set<QuestionRequest> questions = new LinkedHashSet<>();
 		JsonNode questionsNode = root.path("questions");
 		if (!questionsNode.isArray() || questionsNode.isEmpty()) {
-			throw new IllegalArgumentException("La IA no genero preguntas validas.");
+			throw new IllegalArgumentException(messages.get("groq.no.valid.questions"));
 		}
 
 		int limit = Math.min(request.questionCount(), questionsNode.size());
@@ -215,7 +217,7 @@ public class GroqTriviaServiceImpl implements GroqTriviaService {
 			String details = violations.stream()
 					.map(v -> v.getPropertyPath() + ": " + v.getMessage())
 					.collect(Collectors.joining(", "));
-			throw new IllegalArgumentException("La trivia generada no cumple las validaciones: " + details);
+			throw new IllegalArgumentException(messages.get("groq.validation.failed", details));
 		}
 	}
 
