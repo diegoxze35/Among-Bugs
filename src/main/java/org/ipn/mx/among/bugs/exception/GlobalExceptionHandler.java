@@ -50,4 +50,14 @@ public class GlobalExceptionHandler {
 		return ResponseEntity.badRequest().body(errors);
 	}
 
+	@ExceptionHandler(IllegalArgumentException.class)
+	public ResponseEntity<Map<String, String>> handleBadRequest(IllegalArgumentException ex) {
+		return ResponseEntity.badRequest().body(Map.of(KEY, ex.getMessage()));
+	}
+
+	@ExceptionHandler(IllegalStateException.class)
+	public ResponseEntity<Map<String, String>> handleConflict(IllegalStateException ex) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(KEY, ex.getMessage()));
+	}
+
 }

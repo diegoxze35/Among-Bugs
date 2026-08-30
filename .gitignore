@@ -49,6 +49,16 @@ Thumbs.db
 .env
 .env.local
 .env.*.local
+!.env.example
+application-local.properties
+src/main/resources/application-local.properties
+
+### Documentacion (no subir al repo remoto) ###
+*.md
+HELP.md
+DEPLOY.md
+Readme.md
+README.md
 
 ### Archivos de compilación ###
 *.class

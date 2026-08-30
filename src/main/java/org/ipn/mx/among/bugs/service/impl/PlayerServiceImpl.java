@@ -10,9 +10,11 @@ import org.ipn.mx.among.bugs.mapper.PlayerMapper;
 import org.ipn.mx.among.bugs.repository.player.PlayerRepository;
 import org.ipn.mx.among.bugs.service.PlayerService;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -24,6 +26,12 @@ public class PlayerServiceImpl implements PlayerService {
 	@Override
 	public PlayerResponse getPlayerProfile(Long playerId) {
 		PlayerData playerData = playerRepository.findPlayerDataById(playerId);
+		if (playerData == null) {
+			throw new ResponseStatusException(
+					HttpStatus.UNAUTHORIZED,
+					"Sesion invalida. Vuelve a iniciar sesion."
+			);
+		}
 		return new PlayerResponse(playerData.getUsername(), playerData.getEmail());
 	}
 

@@ -94,6 +94,11 @@ public class JwtAuthenticationFilter extends UsernamePasswordAuthenticationFilte
 				.build();
 		final String token = jwtService.generateToken(claims, playerId);
 		response.addHeader(HEADER_STRING, TOKEN_PREFIX + token);
+		jakarta.servlet.http.Cookie cookie = new jakarta.servlet.http.Cookie(JwtService.COOKIE_NAME, token);
+		cookie.setHttpOnly(true);
+		cookie.setPath("/");
+		cookie.setMaxAge((int) (jwtService.getExpirationMs() / 1000));
+		response.addCookie(cookie);
 		AuthResponse authResponse = new AuthResponse(token, null);
 		response.getWriter().write(objectMapper.writeValueAsString(authResponse));
 		response.setContentType(CONTENT_TYPE);

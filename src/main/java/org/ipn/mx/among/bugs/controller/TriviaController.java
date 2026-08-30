@@ -3,12 +3,14 @@ package org.ipn.mx.among.bugs.controller;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.ipn.mx.among.bugs.domain.dto.request.trivia.CreateTriviaRequest;
+import org.ipn.mx.among.bugs.domain.dto.request.trivia.GenerateTriviaRequest;
 import org.ipn.mx.among.bugs.domain.dto.request.trivia.SubmitTriviaAttemptRequest;
 import org.ipn.mx.among.bugs.domain.dto.request.trivia.UpdateTriviaRequest;
 import org.ipn.mx.among.bugs.domain.dto.response.trivia.TriviaAttemptResponse;
 import org.ipn.mx.among.bugs.domain.dto.response.trivia.TriviaRankingResponse;
 import org.ipn.mx.among.bugs.domain.dto.response.trivia.TriviaResponse;
 import org.ipn.mx.among.bugs.domain.dto.response.trivia.TriviaWithQuestionsResponse;
+import org.ipn.mx.among.bugs.service.GroqTriviaService;
 import org.ipn.mx.among.bugs.service.PdfTriviaService;
 import org.ipn.mx.among.bugs.service.TriviaService;
 import org.springdoc.core.annotations.ParameterObject;
@@ -32,6 +34,7 @@ public class TriviaController {
 
 	private final TriviaService triviaService;
 	private final PdfTriviaService pdfTriviaService;
+	private final GroqTriviaService groqTriviaService;
 
 	@GetMapping
 	public ResponseEntity<Set<TriviaResponse>> getAllTriviaByPlayerId(@AuthenticationPrincipal Long playerId) {
@@ -91,6 +94,16 @@ public class TriviaController {
 			@AuthenticationPrincipal Long playerId
 	) {
 		return triviaService.createTrivia(playerId, request);
+	}
+
+	@PostMapping("/generate")
+	@ResponseStatus(HttpStatus.CREATED)
+	public TriviaWithQuestionsResponse generateTrivia(
+			@Valid @RequestBody GenerateTriviaRequest request,
+			@AuthenticationPrincipal Long playerId
+	) {
+		CreateTriviaRequest generated = groqTriviaService.generateTrivia(request);
+		return triviaService.createTrivia(playerId, generated);
 	}
 
 	@PostMapping("/attempt")

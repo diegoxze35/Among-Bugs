@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.ipn.mx.among.bugs.service.JwtService;
@@ -21,6 +22,7 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collection;
 
+import static org.ipn.mx.among.bugs.service.JwtService.COOKIE_NAME;
 import static org.ipn.mx.among.bugs.service.JwtService.HEADER_STRING;
 import static org.ipn.mx.among.bugs.service.JwtService.TOKEN_PREFIX;
 
@@ -48,24 +50,9 @@ public class JwtValidationFilter extends BasicAuthenticationFilter {
 			@NonNull FilterChain filterChain
 	) throws ServletException, IOException {
 
-		final String authHeader = request.getHeader(HEADER_STRING);
+		String jwt = resolveToken(request);
 
-		if (authHeader == null || !authHeader.startsWith(TOKEN_PREFIX)) {
-			filterChain.doFilter(request, response);
-			return;
-		}
-
-		final String jwt = authHeader.substring(7);
-
-		// Validar que el token no esté vacío y tenga el formato correcto
-		if (jwt.isEmpty() || jwt.isBlank()) {
-			filterChain.doFilter(request, response);
-			return;
-		}
-
-		// Validar que el token tenga el formato JWT correcto (debe tener exactamente 2 puntos)
-		long periodCount = jwt.chars().filter(ch -> ch == '.').count();
-		if (periodCount != 2) {
+		if (jwt == null || jwt.isBlank() || jwt.chars().filter(ch -> ch == '.').count() != 2) {
 			filterChain.doFilter(request, response);
 			return;
 		}
@@ -83,11 +70,25 @@ public class JwtValidationFilter extends BasicAuthenticationFilter {
 					playerId, null, roles
 			);
 			SecurityContextHolder.getContext().setAuthentication(authToken);
-		} catch (Exception e) {
-			// Si hay cualquier error al parsear el token, simplemente continuar sin autenticar
-			// El usuario será redirigido por Spring Security si intenta acceder a un recurso protegido
+		} catch (Exception ignored) {
 		}
 
 		filterChain.doFilter(request, response);
+	}
+
+	private String resolveToken(HttpServletRequest request) {
+		final String authHeader = request.getHeader(HEADER_STRING);
+		if (authHeader != null && authHeader.startsWith(TOKEN_PREFIX)) {
+			return authHeader.substring(7);
+		}
+
+		if (request.getCookies() != null) {
+			for (Cookie cookie : request.getCookies()) {
+				if (COOKIE_NAME.equals(cookie.getName())) {
+					return cookie.getValue();
+				}
+			}
+		}
+		return null;
 	}
 }

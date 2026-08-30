@@ -1,0 +1,87 @@
+package org.ipn.mx.among.bugs.controller;
+
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.ipn.mx.among.bugs.domain.dto.request.game.*;
+import org.ipn.mx.among.bugs.domain.dto.response.game.RoomCreatedResponse;
+import org.ipn.mx.among.bugs.domain.dto.response.game.RoomStateResponse;
+import org.ipn.mx.among.bugs.service.GameRoomService;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/rooms")
+@RequiredArgsConstructor
+public class GameRoomController {
+
+	private final GameRoomService gameRoomService;
+
+	@PostMapping
+	@ResponseStatus(HttpStatus.CREATED)
+	public RoomCreatedResponse createRoom(
+			@Valid @RequestBody CreateRoomRequest request,
+			@AuthenticationPrincipal Long playerId
+	) {
+		return gameRoomService.createRoom(playerId, request);
+	}
+
+	@PostMapping("/join")
+	public RoomStateResponse joinRoom(
+			@Valid @RequestBody JoinRoomRequest request,
+			@AuthenticationPrincipal Long playerId
+	) {
+		return gameRoomService.joinRoom(playerId, request.code());
+	}
+
+	@GetMapping("/{code}")
+	public RoomStateResponse getRoom(@PathVariable String code, @AuthenticationPrincipal Long playerId) {
+		return gameRoomService.getRoomState(code, playerId);
+	}
+
+	@PostMapping("/{code}/start")
+	public RoomStateResponse startRoom(@PathVariable String code, @AuthenticationPrincipal Long playerId) {
+		return gameRoomService.startGame(playerId, code);
+	}
+
+	@PostMapping("/{code}/answer")
+	public RoomStateResponse answer(
+			@PathVariable String code,
+			@Valid @RequestBody SubmitAnswerRequest request,
+			@AuthenticationPrincipal Long playerId
+	) {
+		return gameRoomService.submitAnswer(playerId, code, request.optionIndex());
+	}
+
+	@PostMapping("/{code}/trick")
+	public RoomStateResponse applyTrick(
+			@PathVariable String code,
+			@Valid @RequestBody ApplyTrickRequest request,
+			@AuthenticationPrincipal Long playerId
+	) {
+		return gameRoomService.applyTrick(playerId, code, request);
+	}
+
+	@PostMapping("/{code}/traitor-ui")
+	public RoomStateResponse toggleTraitorUi(
+			@PathVariable String code,
+			@Valid @RequestBody ToggleTraitorUiRequest request,
+			@AuthenticationPrincipal Long playerId
+	) {
+		return gameRoomService.toggleTraitorUi(playerId, code, request);
+	}
+
+	@PostMapping("/{code}/vote")
+	public RoomStateResponse vote(
+			@PathVariable String code,
+			@Valid @RequestBody VotePlayerRequest request,
+			@AuthenticationPrincipal Long playerId
+	) {
+		return gameRoomService.submitVote(playerId, code, request);
+	}
+
+	@PostMapping("/{code}/next-round")
+	public RoomStateResponse nextRound(@PathVariable String code, @AuthenticationPrincipal Long playerId) {
+		return gameRoomService.advanceAfterVoting(playerId, code);
+	}
+}
