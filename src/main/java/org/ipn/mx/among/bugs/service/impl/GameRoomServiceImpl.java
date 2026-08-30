@@ -45,7 +45,7 @@ import java.util.stream.Collectors;
 @Service
 public class GameRoomServiceImpl implements GameRoomService {
 
-	private static final int MAX_TRICKS_PER_ROUND = 3;
+	private static final int MAX_TRICKS_PER_ROUND = 1;
 	private static final int MIN_PLAYERS_TO_START = 3;
 	private static final int DEFAULT_MAX_PLAYERS = 30;
 	private static final long REVEAL_MS = 5_000L;
@@ -913,10 +913,10 @@ public class GameRoomServiceImpl implements GameRoomService {
 		long deadline = room.getRoundDeadlineMs() != null
 				? room.getRoundDeadlineMs()
 				: now + finalTrick.effectiveTimeLimit() * 1000L;
-		List<SafeOptionResponse> options = new ArrayList<>();
-		for (int i = 0; i < question.getOptions().size(); i++) {
-			options.add(new SafeOptionResponse(question.getOptions().get(i).getText(), i));
-		}
+		List<SafeOptionResponse> options = TrickEngine.shuffledDisplayOptions(
+				question,
+				TrickEngine.optionShuffleSeed(room.getId(), room.getCurrentRound(), question.getId())
+		);
 
 		Integer correct = room.getStatus() == RoomStatus.ANSWER_REVEAL ? resolveCorrectOptionIndex(room) : null;
 
@@ -1091,10 +1091,10 @@ public class GameRoomServiceImpl implements GameRoomService {
 		long deadline = room.getRoundDeadlineMs() != null
 				? room.getRoundDeadlineMs()
 				: now + trick.effectiveTimeLimit() * 1000L;
-		List<SafeOptionResponse> options = new ArrayList<>();
-		for (int i = 0; i < question.getOptions().size(); i++) {
-			options.add(new SafeOptionResponse(question.getOptions().get(i).getText(), i));
-		}
+		List<SafeOptionResponse> options = TrickEngine.shuffledDisplayOptions(
+				question,
+				TrickEngine.optionShuffleSeed(room.getId(), room.getCurrentRound(), question.getId())
+		);
 
 		Integer correct = room.getStatus() == RoomStatus.ANSWER_REVEAL ? resolveCorrectOptionIndex(room) : null;
 

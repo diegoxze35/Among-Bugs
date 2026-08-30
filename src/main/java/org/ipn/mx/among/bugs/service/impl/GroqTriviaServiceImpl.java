@@ -18,9 +18,11 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -51,6 +53,8 @@ public class GroqTriviaServiceImpl implements GroqTriviaService {
 			}
 			Reglas:
 			- Cada pregunta debe tener exactamente 4 opciones y solo una con isCorrect true.
+			- Cada opcion debe tener texto util (minimo 1 caracter), nunca vacio.
+			- Varia la posicion de la respuesta correcta (no siempre la primera).
 			- Las preguntas deben ser claras, variadas y apropiadas para un concurso universitario.
 			- No incluyas campos extra.
 			""";
@@ -179,26 +183,24 @@ public class GroqTriviaServiceImpl implements GroqTriviaService {
 			JsonNode optionsNode = qNode.path("options");
 			if (optionsNode.isArray()) {
 				for (JsonNode optNode : optionsNode) {
-					String text = sanitizeText(optNode.path("text").asText(""), 5, 200, "Opcion invalida");
+					String text = sanitizeOptionText(optNode.path("text").asText(""));
+					if (text == null) {
+						continue;
+					}
 					boolean isCorrect = optNode.path("isCorrect").asBoolean(false);
 					options.add(new QuestionOptionRequest(text, isCorrect));
 				}
 			}
 
 			while (options.size() < 4) {
-				options.add(new QuestionOptionRequest("Opcion adicional " + (options.size() + 1), false));
+				options.add(new QuestionOptionRequest("Opción " + (char) ('A' + options.size()), false));
 			}
 			if (options.size() > 4) {
 				options = new ArrayList<>(options.subList(0, 4));
 			}
 
-			long correctCount = options.stream().filter(QuestionOptionRequest::isCorrect).count();
-			if (correctCount != 1) {
-				options = options.stream()
-						.map(opt -> new QuestionOptionRequest(opt.text(), false))
-						.collect(Collectors.toList());
-				options.set(0, new QuestionOptionRequest(options.get(0).text(), true));
-			}
+			options = ensureSingleCorrect(options);
+			options = shuffleOptions(options, questionText.hashCode() + i * 17L);
 
 			int timeLimit = qNode.path("timeLimit").asInt(30);
 			if (timeLimit < 10 || timeLimit > 120) {
@@ -247,5 +249,43 @@ public class GroqTriviaServiceImpl implements GroqTriviaService {
 			cleaned = cleaned.substring(0, maxLength).trim();
 		}
 		return cleaned;
+	}
+
+	private String sanitizeOptionText(String value) {
+		if (value == null) {
+			return null;
+		}
+		String cleaned = value.trim().replaceAll("\\s+", " ");
+		if (cleaned.isEmpty()) {
+			return null;
+		}
+		if (cleaned.length() > 200) {
+			cleaned = cleaned.substring(0, 200).trim();
+		}
+		return cleaned;
+	}
+
+	private List<QuestionOptionRequest> ensureSingleCorrect(List<QuestionOptionRequest> options) {
+		List<QuestionOptionRequest> normalized = new ArrayList<>(options);
+		int firstCorrect = -1;
+		for (int i = 0; i < normalized.size(); i++) {
+			if (Boolean.TRUE.equals(normalized.get(i).isCorrect())) {
+				if (firstCorrect == -1) {
+					firstCorrect = i;
+				} else {
+					normalized.set(i, new QuestionOptionRequest(normalized.get(i).text(), false));
+				}
+			}
+		}
+		if (firstCorrect == -1) {
+			normalized.set(0, new QuestionOptionRequest(normalized.get(0).text(), true));
+		}
+		return normalized;
+	}
+
+	private List<QuestionOptionRequest> shuffleOptions(List<QuestionOptionRequest> options, long seed) {
+		List<QuestionOptionRequest> shuffled = new ArrayList<>(options);
+		Collections.shuffle(shuffled, new Random(seed));
+		return shuffled;
 	}
 }

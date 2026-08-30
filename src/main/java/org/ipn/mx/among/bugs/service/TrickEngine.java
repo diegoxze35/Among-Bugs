@@ -1,8 +1,10 @@
 package org.ipn.mx.among.bugs.service;
 
+import org.ipn.mx.among.bugs.domain.dto.response.game.SafeOptionResponse;
 import org.ipn.mx.among.bugs.domain.entity.Question;
 import org.ipn.mx.among.bugs.domain.entity.enums.TrickType;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
@@ -68,6 +70,26 @@ public final class TrickEngine {
 				.options(List.of())
 				.build();
 		return applyQuestionTrick(proxy, seed);
+	}
+
+	/** Orden de visualización aleatorio pero estable; index conserva el índice real para calificar respuestas. */
+	public static List<SafeOptionResponse> shuffledDisplayOptions(Question question, long seed) {
+		List<SafeOptionResponse> options = new ArrayList<>();
+		for (int i = 0; i < question.getOptions().size(); i++) {
+			options.add(new SafeOptionResponse(question.getOptions().get(i).getText(), i));
+		}
+		Random random = new Random(seed);
+		for (int i = options.size() - 1; i > 0; i--) {
+			int j = random.nextInt(i + 1);
+			SafeOptionResponse tmp = options.get(i);
+			options.set(i, options.get(j));
+			options.set(j, tmp);
+		}
+		return options;
+	}
+
+	public static long optionShuffleSeed(long roomId, int round, long questionId) {
+		return roomId * 97L + round * 31L + questionId * 13L;
 	}
 
 	private static String shuffleWords(String text, long seed) {

@@ -177,11 +177,10 @@ public class SoloGameServiceImpl implements SoloGameService {
 		long now = System.currentTimeMillis();
 		long deadline = now + (trick.effectiveTimeLimit() * 1000L);
 
-		List<SafeOptionResponse> options = new ArrayList<>();
-		for (int i = 0; i < question.getOptions().size(); i++) {
-			QuestionOption option = question.getOptions().get(i);
-			options.add(new SafeOptionResponse(option.getText(), i));
-		}
+		List<SafeOptionResponse> options = TrickEngine.shuffledDisplayOptions(
+				question,
+				TrickEngine.optionShuffleSeed(session.getId(), number, question.getId())
+		);
 
 		return new PlayQuestionResponse(
 				question.getId(),
