@@ -7,8 +7,11 @@ RUN apt-get update && apt-get install -y git \
 ARG FRONTEND_GIT_URL=https://github.com/Manuel32Aguirre/Among-Bugs-Frontend.git
 ARG FRONTEND_GIT_REF=master
 ARG API_BASE_URL=/api
+# Cambia este valor (ej. fecha o commit) para forzar rebuild del front sin --no-cache
+ARG FRONTEND_CACHE_BUST=1
 
-RUN git clone --depth 1 --branch "${FRONTEND_GIT_REF}" "${FRONTEND_GIT_URL}" /frontend
+RUN echo "frontend cache bust: ${FRONTEND_CACHE_BUST}" \
+  && git clone --depth 1 --branch "${FRONTEND_GIT_REF}" "${FRONTEND_GIT_URL}" /frontend
 
 WORKDIR /frontend
 

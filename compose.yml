@@ -47,6 +47,7 @@ services:
         API_BASE_URL: ${API_BASE_URL:-/api}
         FRONTEND_GIT_URL: ${FRONTEND_GIT_URL:-https://github.com/Manuel32Aguirre/Among-Bugs-Frontend.git}
         FRONTEND_GIT_REF: ${FRONTEND_GIT_REF:-master}
+        FRONTEND_CACHE_BUST: ${FRONTEND_CACHE_BUST:-1}
     container_name: among_bugs_nginx
     ports:
       - "80:80"
