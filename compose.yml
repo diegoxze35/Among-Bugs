@@ -31,11 +31,25 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
       SPRING_JPA_SHOW_SQL: "false"
+    # Solo accesible via nginx; localhost para depuracion
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       db:
         condition: service_healthy
+    restart: unless-stopped
+
+  nginx:
+    build:
+      context: ..
+      dockerfile: deploy/nginx/Dockerfile
+      args:
+        API_BASE_URL: ${API_BASE_URL:-/api}
+    container_name: among_bugs_nginx
+    ports:
+      - "80:80"
+    depends_on:
+      - app
     restart: unless-stopped
 
 volumes:
