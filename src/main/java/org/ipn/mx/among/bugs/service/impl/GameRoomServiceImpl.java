@@ -36,6 +36,8 @@ import java.util.stream.Collectors;
 public class GameRoomServiceImpl implements GameRoomService {
 
 	private static final int MAX_TRICKS_PER_ROUND = 3;
+	private static final int MIN_PLAYERS_TO_START = 3;
+	private static final int DEFAULT_MAX_PLAYERS = 30;
 	private static final SecureRandom RANDOM = new SecureRandom();
 
 	private final GameRoomRepository roomRepository;
@@ -60,7 +62,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 		room.setTargetScore(request.targetScore());
 		room.setTeamScore(0);
 		room.setCurrentRound(0);
-		room.setMaxPlayers(request.maxPlayers());
+		room.setMaxPlayers(DEFAULT_MAX_PLAYERS);
 		room.setCreatedAt(LocalDateTime.now());
 
 		GameRoom saved = roomRepository.save(room);
@@ -110,8 +112,8 @@ public class GameRoomServiceImpl implements GameRoomService {
 		if (room.getStatus() != RoomStatus.LOBBY) {
 			throw new IllegalStateException("La partida ya comenzó");
 		}
-		if (playingPlayers(room).size() < 2) {
-			throw new IllegalStateException("Se necesitan al menos 2 jugadores conectados");
+		if (playingPlayers(room).size() < MIN_PLAYERS_TO_START) {
+			throw new IllegalStateException("Se necesitan al menos 3 jugadores conectados");
 		}
 
 		if (room.getMode() == GameMode.TEAM) {
@@ -168,9 +170,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 		GameRoom saved = roomRepository.save(room);
 		RoomStateResponse state = toState(saved, playerId);
 		roomEventPublisher.publishRoomUpdate(saved.getCode(), toPublicState(saved));
-		if (saved.getMode() == GameMode.SOLO && saved.getStatus() == RoomStatus.PLAYING && allAliveAnswered(saved)) {
-			publishPersonalQuestions(saved);
-		}
+		publishQuestionsIfNeeded(saved);
 		return state;
 	}
 
@@ -191,26 +191,34 @@ public class GameRoomServiceImpl implements GameRoomService {
 			throw new IllegalStateException("Ya usaste las 3 trampas de esta ronda");
 		}
 
-		RoomPlayer target = findRoomPlayer(room, request.targetPlayerId());
-		if (!target.isAlive() || target.getPlayerId().equals(playerId)) {
-			throw new IllegalStateException("Objetivo inválido");
+		List<RoomPlayer> targets = playingPlayers(room).stream()
+				.filter(p -> !p.getPlayerId().equals(playerId))
+				.filter(RoomPlayer::isAlive)
+				.toList();
+		if (targets.isEmpty()) {
+			throw new IllegalStateException("No hay jugadores a los que aplicar la trampa");
 		}
 
-		target.setActiveTrickType(request.trickType());
+		for (RoomPlayer target : targets) {
+			target.setActiveTrickType(request.trickType());
+		}
 		traitor.setTricksUsedThisRound(traitor.getTricksUsedThisRound() + 1);
 
 		GameRoom saved = roomRepository.save(room);
-		PlayQuestionResponse updatedQuestion = buildPlayerQuestion(saved, target);
-		roomEventPublisher.publishTrickApplied(
-				new TrickAppliedEvent(
-						code,
-						playerId,
-						target.getPlayerId(),
-						request.trickType(),
-						"Trampa aplicada por el traidor",
-						updatedQuestion
-				)
-		);
+		for (RoomPlayer target : targets) {
+			PlayQuestionResponse updatedQuestion = buildPlayerQuestion(saved, target);
+			roomEventPublisher.publishTrickApplied(
+					new TrickAppliedEvent(
+							code,
+							playerId,
+							target.getPlayerId(),
+							request.trickType(),
+							"Trampa global aplicada por el traidor",
+							updatedQuestion
+					)
+			);
+			roomEventPublisher.publishPersonalQuestion(saved.getCode(), target.getPlayerId(), updatedQuestion);
+		}
 		RoomStateResponse state = toState(saved, playerId);
 		roomEventPublisher.publishRoomUpdate(saved.getCode(), toPublicState(saved));
 		return state;
@@ -261,6 +269,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 		GameRoom saved = roomRepository.save(room);
 		RoomStateResponse state = toState(saved, playerId);
 		roomEventPublisher.publishRoomUpdate(saved.getCode(), toPublicState(saved));
+		publishQuestionsIfNeeded(saved);
 		return state;
 	}
 
@@ -299,10 +308,17 @@ public class GameRoomServiceImpl implements GameRoomService {
 			if (!player.isAlive()) {
 				continue;
 			}
-			player.setAnsweredThisRound(false);
 			player.setTricksUsedThisRound(0);
 			player.setActiveTrickType(null);
 			player.setTraitorUiMode(false);
+
+			if (player.getRole() == PlayerRole.TRAITOR) {
+				player.setAssignedQuestionId(null);
+				player.setAnsweredThisRound(true);
+				continue;
+			}
+
+			player.setAnsweredThisRound(false);
 			Question assigned = questions.get(RANDOM.nextInt(questions.size()));
 			player.setAssignedQuestionId(assigned.getId());
 		}
@@ -310,6 +326,13 @@ public class GameRoomServiceImpl implements GameRoomService {
 	}
 
 	private void beginVoting(GameRoom room) {
+		long alivePlayers = playingPlayers(room).stream().filter(RoomPlayer::isAlive).count();
+		if (alivePlayers < MIN_PLAYERS_TO_START) {
+			room.setStatus(RoomStatus.PLAYING);
+			room.setCurrentRound(room.getCurrentRound() + 1);
+			startRound(room);
+			return;
+		}
 		room.setStatus(RoomStatus.VOTING);
 		roundVotes.put(voteKey(room.getCode(), room.getCurrentRound()), new ConcurrentHashMap<>());
 	}
@@ -355,6 +378,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 	private boolean allAliveAnswered(GameRoom room) {
 		return playingPlayers(room).stream()
 				.filter(RoomPlayer::isAlive)
+				.filter(p -> p.getRole() != PlayerRole.TRAITOR)
 				.allMatch(RoomPlayer::isAnsweredThisRound);
 	}
 
@@ -366,11 +390,24 @@ public class GameRoomServiceImpl implements GameRoomService {
 
 	private void publishPersonalQuestions(GameRoom room) {
 		for (RoomPlayer player : playingPlayers(room)) {
-			if (!player.isAlive()) {
+			if (!player.isAlive() || player.getRole() == PlayerRole.TRAITOR) {
 				continue;
 			}
 			PlayQuestionResponse question = buildPlayerQuestion(room, player);
 			roomEventPublisher.publishPersonalQuestion(room.getCode(), player.getPlayerId(), question);
+		}
+	}
+
+	private void publishQuestionsIfNeeded(GameRoom room) {
+		if (room.getStatus() != RoomStatus.PLAYING) {
+			return;
+		}
+		boolean pendingQuestions = playingPlayers(room).stream()
+				.filter(RoomPlayer::isAlive)
+				.filter(p -> p.getRole() != PlayerRole.TRAITOR)
+				.anyMatch(p -> !p.isAnsweredThisRound() && p.getAssignedQuestionId() != null);
+		if (pendingQuestions) {
+			publishPersonalQuestions(room);
 		}
 	}
 
@@ -418,8 +455,12 @@ public class GameRoomServiceImpl implements GameRoomService {
 				.orElse(null);
 
 		PlayQuestionResponse myQuestion = null;
-		if (viewer != null && viewer.isAlive() && room.getStatus() == RoomStatus.PLAYING
-				&& viewer.getAssignedQuestionId() != null && !viewer.isAnsweredThisRound()) {
+		if (viewer != null
+				&& viewer.getRole() != PlayerRole.TRAITOR
+				&& viewer.isAlive()
+				&& room.getStatus() == RoomStatus.PLAYING
+				&& viewer.getAssignedQuestionId() != null
+				&& !viewer.isAnsweredThisRound()) {
 			myQuestion = buildPlayerQuestion(room, viewer);
 		}
 
