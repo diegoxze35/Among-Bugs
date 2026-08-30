@@ -19,6 +19,7 @@ public record RoomStateResponse(
 		String winnerMessage,
 		List<RoomPlayerResponse> players,
 		PlayQuestionResponse myQuestion,
+		PlayQuestionResponse projectionQuestion,
 		List<VoteTallyResponse> voteTally,
 		boolean canApplyTrick,
 		int tricksRemaining,

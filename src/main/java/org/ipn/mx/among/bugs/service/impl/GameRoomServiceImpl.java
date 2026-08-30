@@ -65,7 +65,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 
 		GameRoom saved = roomRepository.save(room);
 		RoomStateResponse state = toState(saved, playerId);
-		roomEventPublisher.publishRoomUpdate(saved.getCode(), state);
+		roomEventPublisher.publishRoomUpdate(saved.getCode(), toPublicState(saved));
 		return new RoomCreatedResponse(saved.getCode(), state);
 	}
 
@@ -90,7 +90,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 		room.addPlayer(RoomPlayer.of(room, playerId, player.getUsername()));
 		GameRoom saved = roomRepository.save(room);
 		RoomStateResponse state = toState(saved, playerId);
-		roomEventPublisher.publishRoomUpdate(saved.getCode(), state);
+		roomEventPublisher.publishRoomUpdate(saved.getCode(), toPublicState(saved));
 		return state;
 	}
 
@@ -123,7 +123,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 		startRound(room);
 		GameRoom saved = roomRepository.save(room);
 		RoomStateResponse state = toState(saved, playerId);
-		roomEventPublisher.publishRoomUpdate(saved.getCode(), state);
+		roomEventPublisher.publishRoomUpdate(saved.getCode(), toPublicState(saved));
 		publishPersonalQuestions(saved);
 		return state;
 	}
@@ -167,7 +167,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 
 		GameRoom saved = roomRepository.save(room);
 		RoomStateResponse state = toState(saved, playerId);
-		roomEventPublisher.publishRoomUpdate(saved.getCode(), state);
+		roomEventPublisher.publishRoomUpdate(saved.getCode(), toPublicState(saved));
 		if (saved.getMode() == GameMode.SOLO && saved.getStatus() == RoomStatus.PLAYING && allAliveAnswered(saved)) {
 			publishPersonalQuestions(saved);
 		}
@@ -212,7 +212,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 				)
 		);
 		RoomStateResponse state = toState(saved, playerId);
-		roomEventPublisher.publishRoomUpdate(saved.getCode(), state);
+		roomEventPublisher.publishRoomUpdate(saved.getCode(), toPublicState(saved));
 		return state;
 	}
 
@@ -228,7 +228,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 		player.setTraitorUiMode(request.traitorUiMode());
 		GameRoom saved = roomRepository.save(room);
 		RoomStateResponse state = toState(saved, playerId);
-		roomEventPublisher.publishRoomUpdate(saved.getCode(), state);
+		roomEventPublisher.publishRoomUpdate(saved.getCode(), toPublicState(saved));
 		return state;
 	}
 
@@ -260,7 +260,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 
 		GameRoom saved = roomRepository.save(room);
 		RoomStateResponse state = toState(saved, playerId);
-		roomEventPublisher.publishRoomUpdate(saved.getCode(), state);
+		roomEventPublisher.publishRoomUpdate(saved.getCode(), toPublicState(saved));
 		return state;
 	}
 
@@ -278,7 +278,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 		startRound(room);
 		GameRoom saved = roomRepository.save(room);
 		RoomStateResponse state = toState(saved, playerId);
-		roomEventPublisher.publishRoomUpdate(saved.getCode(), state);
+		roomEventPublisher.publishRoomUpdate(saved.getCode(), toPublicState(saved));
 		publishPersonalQuestions(saved);
 		return state;
 	}
@@ -412,7 +412,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 	}
 
 	private RoomStateResponse toState(GameRoom room, Long viewerId) {
-		RoomPlayer viewer = room.getPlayers().stream()
+		RoomPlayer viewer = viewerId == null ? null : room.getPlayers().stream()
 				.filter(p -> p.getPlayerId().equals(viewerId))
 				.findFirst()
 				.orElse(null);
@@ -422,6 +422,8 @@ public class GameRoomServiceImpl implements GameRoomService {
 				&& viewer.getAssignedQuestionId() != null && !viewer.isAnsweredThisRound()) {
 			myQuestion = buildPlayerQuestion(room, viewer);
 		}
+
+		PlayQuestionResponse projectionQuestion = buildProjectionQuestion(room);
 
 		List<VoteTallyResponse> voteTally = List.of();
 		if (room.getStatus() == RoomStatus.VOTING) {
@@ -448,16 +450,18 @@ public class GameRoomServiceImpl implements GameRoomService {
 				? 0
 				: Math.max(0, MAX_TRICKS_PER_ROUND - viewer.getTricksUsedThisRound());
 
+		Long roleViewerId = viewerId == null ? -1L : viewerId;
+
 		List<RoomPlayerResponse> players = room.getPlayers().stream()
 				.map(p -> new RoomPlayerResponse(
 						p.getPlayerId(),
 						p.getUsername(),
-						visibleRoleFor(p, viewerId, room),
+						visibleRoleFor(p, roleViewerId, room),
 						p.isAlive(),
 						p.getScore(),
 						p.getTricksUsedThisRound(),
 						p.isAnsweredThisRound(),
-						p.getPlayerId().equals(viewerId) && p.isTraitorUiMode()
+						viewerId != null && p.getPlayerId().equals(viewerId) && p.isTraitorUiMode()
 				))
 				.toList();
 
@@ -477,10 +481,54 @@ public class GameRoomServiceImpl implements GameRoomService {
 				room.getWinnerMessage(),
 				players,
 				myQuestion,
+				projectionQuestion,
 				voteTally,
 				canApplyTrick,
 				tricksRemaining,
-				room.getHostPlayerId().equals(viewerId)
+				viewerId != null && room.getHostPlayerId().equals(viewerId)
+		);
+	}
+
+	private RoomStateResponse toPublicState(GameRoom room) {
+		return toState(room, null);
+	}
+
+	private PlayQuestionResponse buildProjectionQuestion(GameRoom room) {
+		if (room.getStatus() != RoomStatus.PLAYING) {
+			return null;
+		}
+
+		RoomPlayer reference = playingPlayers(room).stream()
+				.filter(RoomPlayer::isAlive)
+				.filter(p -> p.getAssignedQuestionId() != null)
+				.findFirst()
+				.orElse(null);
+		if (reference == null) {
+			return null;
+		}
+
+		Question question = findQuestion(room, reference.getAssignedQuestionId());
+		long seed = room.getId() * 97L + room.getCurrentRound();
+		TrickEngine.TrickResult trick = TrickEngine.applyQuestionTrick(question, seed);
+
+		long now = System.currentTimeMillis();
+		List<SafeOptionResponse> options = new ArrayList<>();
+		for (int i = 0; i < question.getOptions().size(); i++) {
+			options.add(new SafeOptionResponse(question.getOptions().get(i).getText(), i));
+		}
+
+		return new PlayQuestionResponse(
+				question.getId(),
+				room.getCurrentRound(),
+				room.getTargetScore(),
+				trick.displayText(),
+				trick.effectiveTimeLimit(),
+				now,
+				now + trick.effectiveTimeLimit() * 1000L,
+				trick.trickType() != null ? trick.trickType() : question.getTrickType(),
+				trick.displayStyle(),
+				trickMessage(trick.trickType()),
+				options
 		);
 	}
 
