@@ -4,11 +4,14 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.ipn.mx.among.bugs.domain.dto.request.game.*;
 import org.ipn.mx.among.bugs.domain.dto.response.game.RoomCreatedResponse;
+import org.ipn.mx.among.bugs.domain.dto.response.game.RoomLobbyItemResponse;
 import org.ipn.mx.among.bugs.domain.dto.response.game.RoomStateResponse;
 import org.ipn.mx.among.bugs.service.GameRoomService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/rooms")
@@ -16,6 +19,11 @@ import org.springframework.web.bind.annotation.*;
 public class GameRoomController {
 
 	private final GameRoomService gameRoomService;
+
+	@GetMapping
+	public List<RoomLobbyItemResponse> listOpenRooms() {
+		return gameRoomService.listOpenRooms();
+	}
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
@@ -42,6 +50,11 @@ public class GameRoomController {
 	@PostMapping("/{code}/start")
 	public RoomStateResponse startRoom(@PathVariable String code, @AuthenticationPrincipal Long playerId) {
 		return gameRoomService.startGame(playerId, code);
+	}
+
+	@PostMapping("/{code}/begin-playing")
+	public RoomStateResponse beginPlaying(@PathVariable String code, @AuthenticationPrincipal Long playerId) {
+		return gameRoomService.beginPlaying(playerId, code);
 	}
 
 	@PostMapping("/{code}/answer")
@@ -78,6 +91,11 @@ public class GameRoomController {
 			@AuthenticationPrincipal Long playerId
 	) {
 		return gameRoomService.submitVote(playerId, code, request);
+	}
+
+	@PostMapping("/{code}/ack-ejection")
+	public RoomStateResponse ackEjection(@PathVariable String code, @AuthenticationPrincipal Long playerId) {
+		return gameRoomService.acknowledgeEjection(playerId, code);
 	}
 
 	@PostMapping("/{code}/next-round")

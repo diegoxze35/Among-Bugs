@@ -58,6 +58,21 @@ public class GameRoom {
 	@Column(length = 200)
 	private String winnerMessage;
 
+	/** Rondas jugadas desde la última votación (para frecuencia dinámica). */
+	@Column(nullable = false)
+	private int roundsSinceLastVote = 0;
+
+	private Long roleRevealEndsAtMs;
+
+	private Long ejectionRevealEndsAtMs;
+
+	@Column(length = 50)
+	private String lastEjectedUsername;
+
+	private Boolean lastEjectionWasTraitor;
+
+	private Boolean lastVoteSkipped;
+
 	@Column(nullable = false)
 	private LocalDateTime createdAt;
 

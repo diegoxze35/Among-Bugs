@@ -4,6 +4,7 @@ import org.ipn.mx.among.bugs.domain.entity.GameRoom;
 import org.ipn.mx.among.bugs.domain.entity.enums.RoomStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface GameRoomRepository extends JpaRepository<GameRoom, Long> {
@@ -13,4 +14,6 @@ public interface GameRoomRepository extends JpaRepository<GameRoom, Long> {
 	Optional<GameRoom> findByCodeAndStatusNot(String code, RoomStatus status);
 
 	boolean existsByCode(String code);
+
+	List<GameRoom> findByStatusOrderByCreatedAtDesc(RoomStatus status);
 }

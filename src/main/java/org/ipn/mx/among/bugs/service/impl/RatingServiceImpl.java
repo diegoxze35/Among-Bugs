@@ -43,14 +43,14 @@ public class RatingServiceImpl implements RatingService {
         if (rating != null) {
             // Actualizar rating existente
             rating.setScore(request.score());
-            rating.setComment(request.comment());
+            rating.setComment(null);
         } else {
             // Crear nuevo rating
             rating = Rating.builder()
                     .player(player)
                     .trivia(trivia)
                     .score(request.score())
-                    .comment(request.comment())
+                    .comment(null)
                     .build();
         }
 

@@ -48,7 +48,10 @@ public class TriviaServiceImpl implements TriviaService {
 	@Transactional(readOnly = true)
 	public Set<TriviaResponse> getAllPublicTrivia(Pageable pageable) {
 		Set<Trivia> allTrivia = triviaRepository.findAllByIsPublicTrue();
-		return allTrivia.stream().map(TriviaMapper::toSimpleDto).collect(Collectors.toSet());
+		return allTrivia.stream()
+				.filter(t -> !Boolean.TRUE.equals(t.getEphemeral()))
+				.map(TriviaMapper::toSimpleDto)
+				.collect(Collectors.toSet());
 	}
 
 	@Override

@@ -23,6 +23,10 @@ public record RoomStateResponse(
 		List<VoteTallyResponse> voteTally,
 		boolean canApplyTrick,
 		int tricksRemaining,
-		boolean viewerIsHost
+		boolean viewerIsHost,
+		Long roleRevealEndsAtMs,
+		EjectionRevealResponse ejectionReveal,
+		int roundsUntilVote,
+		int skipVotes
 ) {
 }

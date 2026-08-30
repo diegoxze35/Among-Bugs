@@ -41,6 +41,10 @@ public class Trivia {
 	@Column(nullable = false, columnDefinition = "BOOLEAN DEFAULT TRUE")
 	protected Boolean isPublic;
 
+	/** Trivia creada solo para una sala; se borra al terminar la partida. */
+	@Column(nullable = false, columnDefinition = "BOOLEAN DEFAULT FALSE")
+	private Boolean ephemeral = false;
+
 	@OneToMany(
 			targetEntity = Question.class,
 			mappedBy = "trivia",

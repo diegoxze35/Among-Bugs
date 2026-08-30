@@ -5,9 +5,14 @@ import org.ipn.mx.among.bugs.domain.dto.request.game.CreateRoomRequest;
 import org.ipn.mx.among.bugs.domain.dto.request.game.ToggleTraitorUiRequest;
 import org.ipn.mx.among.bugs.domain.dto.request.game.VotePlayerRequest;
 import org.ipn.mx.among.bugs.domain.dto.response.game.RoomCreatedResponse;
+import org.ipn.mx.among.bugs.domain.dto.response.game.RoomLobbyItemResponse;
 import org.ipn.mx.among.bugs.domain.dto.response.game.RoomStateResponse;
 
+import java.util.List;
+
 public interface GameRoomService {
+
+	List<RoomLobbyItemResponse> listOpenRooms();
 
 	RoomCreatedResponse createRoom(Long playerId, CreateRoomRequest request);
 
@@ -17,6 +22,8 @@ public interface GameRoomService {
 
 	RoomStateResponse startGame(Long playerId, String code);
 
+	RoomStateResponse beginPlaying(Long playerId, String code);
+
 	RoomStateResponse submitAnswer(Long playerId, String code, int optionIndex);
 
 	RoomStateResponse applyTrick(Long playerId, String code, ApplyTrickRequest request);
@@ -24,6 +31,8 @@ public interface GameRoomService {
 	RoomStateResponse toggleTraitorUi(Long playerId, String code, ToggleTraitorUiRequest request);
 
 	RoomStateResponse submitVote(Long playerId, String code, VotePlayerRequest request);
+
+	RoomStateResponse acknowledgeEjection(Long playerId, String code);
 
 	RoomStateResponse advanceAfterVoting(Long playerId, String code);
 }
