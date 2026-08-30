@@ -27,6 +27,11 @@ public record RoomStateResponse(
 		Long roleRevealEndsAtMs,
 		EjectionRevealResponse ejectionReveal,
 		int roundsUntilVote,
-		int skipVotes
+		int skipVotes,
+		int answeredCount,
+		int expectedAnswerCount,
+		Integer correctOptionIndex,
+		Long answerRevealEndsAtMs,
+		Long roundDeadlineMs
 ) {
 }

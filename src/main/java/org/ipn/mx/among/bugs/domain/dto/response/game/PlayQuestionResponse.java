@@ -15,6 +15,7 @@ public record PlayQuestionResponse(
 		TrickType trickType,
 		String displayStyle,
 		String trickMessage,
-		List<SafeOptionResponse> options
+		List<SafeOptionResponse> options,
+		Integer correctOptionIndex
 ) {
 }

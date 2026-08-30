@@ -10,6 +10,7 @@ public record RoomPlayerResponse(
 		int score,
 		int tricksUsedThisRound,
 		boolean answeredThisRound,
-		boolean traitorUiMode
+		boolean traitorUiMode,
+		boolean guest
 ) {
 }

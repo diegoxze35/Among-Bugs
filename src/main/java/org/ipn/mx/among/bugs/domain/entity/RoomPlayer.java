@@ -55,7 +55,14 @@ public class RoomPlayer {
 	@Column(nullable = false)
 	private boolean traitorUiMode;
 
+	@Column(nullable = false, columnDefinition = "boolean default false")
+	private boolean guest;
+
 	public static RoomPlayer of(GameRoom room, Long playerId, String username) {
+		return of(room, playerId, username, false);
+	}
+
+	public static RoomPlayer of(GameRoom room, Long playerId, String username, boolean guest) {
 		RoomPlayer player = new RoomPlayer();
 		player.room = room;
 		player.playerId = playerId;
@@ -65,6 +72,7 @@ public class RoomPlayer {
 		player.tricksUsedThisRound = 0;
 		player.answeredThisRound = false;
 		player.traitorUiMode = false;
+		player.guest = guest;
 		return player;
 	}
 }

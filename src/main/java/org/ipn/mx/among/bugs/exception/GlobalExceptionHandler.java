@@ -28,6 +28,10 @@ public class GlobalExceptionHandler {
 	public Map<String, String> handleValidationExceptions(MethodArgumentNotValidException ex) {
 		Map<String, String> errors = new HashMap<>();
 		ex.getBindingResult().getFieldErrors().forEach(error -> errors.put(error.getField(), error.getDefaultMessage()));
+		String joined = String.join(" · ", errors.values());
+		if (!joined.isBlank()) {
+			errors.put(KEY, joined);
+		}
 		return errors;
 	}
 

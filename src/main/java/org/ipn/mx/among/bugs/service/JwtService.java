@@ -43,6 +43,15 @@ public class JwtService {
 				.compact();
 	}
 
+	public String generateGuestToken(long guestId, String username) {
+		Claims claims = Jwts.claims()
+				.add("guest", true)
+				.add("username", username)
+				.add("roles", "[{\"authority\":\"ROLE_GUEST\"}]")
+				.build();
+		return generateToken(claims, String.valueOf(guestId));
+	}
+
 	public Claims extractAllClaims(String token) throws JwtException {
 		return Jwts.parser()
 				.verifyWith(secretKey)

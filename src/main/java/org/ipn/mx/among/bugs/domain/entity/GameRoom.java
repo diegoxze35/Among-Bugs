@@ -73,6 +73,18 @@ public class GameRoom {
 
 	private Boolean lastVoteSkipped;
 
+	/** Deadline de la pregunta actual (epoch ms). */
+	private Long roundDeadlineMs;
+
+	/** Fin de la revelación de respuesta correcta (epoch ms). */
+	private Long answerRevealEndsAtMs;
+
+	/** Cuándo el traidor aparece como "respondió" (epoch ms). */
+	private Long traitorFakeAnswerAtMs;
+
+	/** Pregunta compartida de la ronda actual. */
+	private Long currentQuestionId;
+
 	@Column(nullable = false)
 	private LocalDateTime createdAt;
 

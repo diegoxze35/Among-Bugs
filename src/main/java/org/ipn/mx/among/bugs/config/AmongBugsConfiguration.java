@@ -69,4 +69,14 @@ public class AmongBugsConfiguration {
 		return new BCryptPasswordEncoder();
 	}
 
+	@Bean
+	public org.springframework.scheduling.TaskScheduler taskScheduler() {
+		org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler scheduler =
+				new org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler();
+		scheduler.setPoolSize(4);
+		scheduler.setThreadNamePrefix("room-tick-");
+		scheduler.initialize();
+		return scheduler;
+	}
+
 }

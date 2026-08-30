@@ -125,7 +125,9 @@ public class JwtAuthenticationFilter extends UsernamePasswordAuthenticationFilte
 			return;
 		}
 		Map<String, String> body = new HashMap<>();
-		body.put("error", failed.getLocalizedMessage());
+		String msg = failed.getLocalizedMessage();
+		body.put("message", msg);
+		body.put("error", msg);
 		response.getWriter().write(objectMapper.writeValueAsString(body));
 		response.setContentType(CONTENT_TYPE);
 		response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);

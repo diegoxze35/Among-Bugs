@@ -48,6 +48,7 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers("/api/rooms/guest-join").permitAll()
                         .requestMatchers("/ws/**").permitAll() // PERMITIR WEBSOCKET SIN AUTENTICACIÓN
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated()

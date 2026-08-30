@@ -194,7 +194,8 @@ public class SoloGameServiceImpl implements SoloGameService {
 				trick.trickType(),
 				trick.displayStyle(),
 				trickMessage(trick.trickType()),
-				options
+				options,
+				null
 		);
 	}
 

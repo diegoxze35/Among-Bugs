@@ -3,6 +3,7 @@ package org.ipn.mx.among.bugs.controller;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.ipn.mx.among.bugs.domain.dto.request.game.*;
+import org.ipn.mx.among.bugs.domain.dto.response.game.GuestJoinResponse;
 import org.ipn.mx.among.bugs.domain.dto.response.game.RoomCreatedResponse;
 import org.ipn.mx.among.bugs.domain.dto.response.game.RoomLobbyItemResponse;
 import org.ipn.mx.among.bugs.domain.dto.response.game.RoomStateResponse;
@@ -42,6 +43,17 @@ public class GameRoomController {
 		return gameRoomService.joinRoom(playerId, request.code());
 	}
 
+	@PostMapping("/guest-join")
+	public GuestJoinResponse guestJoin(@Valid @RequestBody GuestJoinRequest request) {
+		return gameRoomService.guestJoin(request);
+	}
+
+	@DeleteMapping("/{code}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void destroyRoom(@PathVariable String code, @AuthenticationPrincipal Long playerId) {
+		gameRoomService.destroyRoom(playerId, code);
+	}
+
 	@GetMapping("/{code}")
 	public RoomStateResponse getRoom(@PathVariable String code, @AuthenticationPrincipal Long playerId) {
 		return gameRoomService.getRoomState(code, playerId);
@@ -64,6 +76,16 @@ public class GameRoomController {
 			@AuthenticationPrincipal Long playerId
 	) {
 		return gameRoomService.submitAnswer(playerId, code, request.optionIndex());
+	}
+
+	@PostMapping("/{code}/ack-answer-reveal")
+	public RoomStateResponse ackAnswerReveal(@PathVariable String code, @AuthenticationPrincipal Long playerId) {
+		return gameRoomService.acknowledgeAnswerReveal(playerId, code);
+	}
+
+	@PostMapping("/{code}/tick")
+	public RoomStateResponse tick(@PathVariable String code, @AuthenticationPrincipal Long playerId) {
+		return gameRoomService.tickRound(playerId, code);
 	}
 
 	@PostMapping("/{code}/trick")
