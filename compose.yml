@@ -41,10 +41,12 @@ services:
 
   nginx:
     build:
-      context: ..
-      dockerfile: deploy/nginx/Dockerfile
+      context: .
+      dockerfile: nginx/Dockerfile
       args:
         API_BASE_URL: ${API_BASE_URL:-/api}
+        FRONTEND_GIT_URL: ${FRONTEND_GIT_URL:-https://github.com/Manuel32Aguirre/Among-Bugs-Frontend.git}
+        FRONTEND_GIT_REF: ${FRONTEND_GIT_REF:-master}
     container_name: among_bugs_nginx
     ports:
       - "80:80"
