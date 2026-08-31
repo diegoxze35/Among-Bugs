@@ -54,6 +54,12 @@ public class GameRoomController {
 		gameRoomService.destroyRoom(playerId, code);
 	}
 
+	@PostMapping("/{code}/leave")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void leaveRoom(@PathVariable String code, @AuthenticationPrincipal Long playerId) {
+		gameRoomService.leaveRoom(playerId, code);
+	}
+
 	@GetMapping("/{code}")
 	public RoomStateResponse getRoom(@PathVariable String code, @AuthenticationPrincipal Long playerId) {
 		return gameRoomService.getRoomState(code, playerId);

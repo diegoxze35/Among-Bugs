@@ -24,6 +24,8 @@ public interface GameRoomService {
 
 	void destroyRoom(Long playerId, String code);
 
+	void leaveRoom(Long playerId, String code);
+
 	RoomStateResponse getRoomState(String code, Long playerId);
 
 	RoomStateResponse startGame(Long playerId, String code);

@@ -45,7 +45,6 @@ import java.util.stream.Collectors;
 @Service
 public class GameRoomServiceImpl implements GameRoomService {
 
-	private static final int MAX_TRICKS_PER_ROUND = 1;
 	private static final int MIN_PLAYERS_TO_START = 3;
 	private static final int DEFAULT_MAX_PLAYERS = 30;
 	private static final long REVEAL_MS = 5_000L;
@@ -246,6 +245,108 @@ public class GameRoomServiceImpl implements GameRoomService {
 		}
 	}
 
+	@Override
+	@Transactional
+	public void leaveRoom(Long playerId, String code) {
+		GameRoom room = loadRoom(code);
+		if (room.getHostPlayerId().equals(playerId)) {
+			return;
+		}
+
+		RoomPlayer leaver = room.getPlayers().stream()
+				.filter(p -> p.getPlayerId().equals(playerId))
+				.findFirst()
+				.orElse(null);
+		if (leaver == null) {
+			return;
+		}
+
+		room.getPlayers().remove(leaver);
+		leaver.setRoom(null);
+
+		if (room.getStatus() == RoomStatus.LOBBY) {
+			GameRoom saved = roomRepository.save(room);
+			roomEventPublisher.publishRoomUpdate(saved.getCode(), toPublicState(saved));
+			return;
+		}
+
+		handlePlayerDeparture(room, leaver);
+		GameRoom saved = roomRepository.save(room);
+		cleanupEphemeralIfFinished(saved);
+		roomEventPublisher.publishRoomUpdate(saved.getCode(), toPublicState(saved));
+		publishQuestionsIfNeeded(saved);
+	}
+
+	private void handlePlayerDeparture(GameRoom room, RoomPlayer leaver) {
+		String voteKey = voteKey(room.getCode(), room.getCurrentRound());
+		roundVotes.computeIfPresent(voteKey, (k, votes) -> {
+			votes.remove(leaver.getPlayerId());
+			return votes;
+		});
+
+		if (leaver.getRole() == PlayerRole.TRAITOR
+				|| Objects.equals(leaver.getPlayerId(), room.getTraitorPlayerId())) {
+			finishCrewWin(room, "room.win.crew.traitor.left");
+			return;
+		}
+
+		if (room.getStatus() == RoomStatus.FINISHED) {
+			return;
+		}
+
+		evaluateWinAfterDeparture(room);
+		if (room.getStatus() == RoomStatus.FINISHED) {
+			return;
+		}
+
+		if (room.getStatus() == RoomStatus.PLAYING) {
+			if (allAliveAnswered(room)) {
+				enterAnswerReveal(room);
+			}
+		} else if (room.getStatus() == RoomStatus.VOTING) {
+			long alive = countAlive(room);
+			if (alive < MIN_PLAYERS_TO_START) {
+				room.setStatus(RoomStatus.PLAYING);
+				room.setCurrentRound(room.getCurrentRound() + 1);
+				startRound(room);
+			} else if (allAliveVoted(room, voteKey)) {
+				resolveVoting(room, voteKey);
+			}
+		}
+	}
+
+	private void evaluateWinAfterDeparture(GameRoom room) {
+		long aliveCrew = countAliveCrew(room);
+		boolean traitorAlive = isTraitorAlive(room);
+		if (!traitorAlive) {
+			finishCrewWin(room, "room.win.crew.traitor.left");
+			return;
+		}
+		if (aliveCrew == 0) {
+			finishTraitorWin(room, "room.win.traitor.numbers");
+			return;
+		}
+		if (countAlive(room) <= 2 && aliveCrew <= 1) {
+			finishTraitorWin(room, "room.win.traitor.numbers");
+		}
+	}
+
+	private long countAlive(GameRoom room) {
+		return playingPlayers(room).stream().filter(RoomPlayer::isAlive).count();
+	}
+
+	private long countAliveCrew(GameRoom room) {
+		return playingPlayers(room).stream()
+				.filter(RoomPlayer::isAlive)
+				.filter(p -> p.getRole() != PlayerRole.TRAITOR)
+				.count();
+	}
+
+	private boolean isTraitorAlive(GameRoom room) {
+		return room.getTraitorPlayerId() != null && room.getPlayers().stream()
+				.anyMatch(p -> p.getPlayerId().equals(room.getTraitorPlayerId()) && p.isAlive());
+	}
+
 	private void assertUsernameAvailable(GameRoom room, String username) {
 		String normalized = username.trim().toLowerCase(Locale.ROOT);
 		boolean taken = room.getPlayers().stream()
@@ -407,9 +508,6 @@ public class GameRoomServiceImpl implements GameRoomService {
 		RoomPlayer traitor = findRoomPlayer(room, playerId);
 		if (traitor.getRole() != PlayerRole.TRAITOR || !traitor.isAlive()) {
 			throw new IllegalStateException(messages.get("room.trick.traitor.only"));
-		}
-		if (traitor.getTricksUsedThisRound() >= MAX_TRICKS_PER_ROUND) {
-			throw new IllegalStateException(messages.get("room.trick.limit"));
 		}
 
 		List<RoomPlayer> targets = playingPlayers(room).stream()
@@ -976,17 +1074,10 @@ public class GameRoomServiceImpl implements GameRoomService {
 		boolean canApplyTrick = viewer != null
 				&& viewer.getRole() == PlayerRole.TRAITOR
 				&& viewer.isAlive()
-				&& room.getStatus() == RoomStatus.PLAYING
-				&& viewer.getTricksUsedThisRound() < MAX_TRICKS_PER_ROUND;
-
-		int tricksRemaining = viewer == null
-				? 0
-				: Math.max(0, MAX_TRICKS_PER_ROUND - viewer.getTricksUsedThisRound());
+				&& room.getStatus() == RoomStatus.PLAYING;
 
 		Long roleViewerId = viewerId == null ? -1L : viewerId;
 		boolean viewerIsHost = viewerId != null && room.getHostPlayerId().equals(viewerId);
-		boolean showPlayerContributions = room.getStatus() != RoomStatus.LOBBY
-				&& room.getStatus() != RoomStatus.ROLE_REVEAL;
 
 		List<RoomPlayerResponse> players = room.getPlayers().stream()
 				.map(p -> new RoomPlayerResponse(
@@ -994,8 +1085,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 						p.getUsername(),
 						visibleRoleFor(p, roleViewerId, room),
 						p.isAlive(),
-						showPlayerContributions && !Objects.equals(p.getPlayerId(), room.getTraitorPlayerId())
-								? p.getScore() : 0,
+						0,
 						p.getTricksUsedThisRound(),
 						p.isAnsweredThisRound(),
 						viewerId != null && p.getPlayerId().equals(viewerId) && p.isTraitorUiMode(),
@@ -1055,7 +1145,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 				projectionQuestion,
 				voteTally,
 				canApplyTrick,
-				tricksRemaining,
+				0,
 				viewerIsHost,
 				room.getRoleRevealEndsAtMs(),
 				ejectionReveal,
