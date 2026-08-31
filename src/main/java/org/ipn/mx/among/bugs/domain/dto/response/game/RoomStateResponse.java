@@ -32,6 +32,9 @@ public record RoomStateResponse(
 		int expectedAnswerCount,
 		Integer correctOptionIndex,
 		Long answerRevealEndsAtMs,
-		Long roundDeadlineMs
+		Long roundDeadlineMs,
+		int contributionPerCorrect,
+		int teamScorePercent,
+		Long traitorPlayerId
 ) {
 }

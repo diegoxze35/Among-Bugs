@@ -339,9 +339,10 @@ public class GameRoomServiceImpl implements GameRoomService {
 				&& question.getOptions().get(optionIndex).getIsCorrect();
 
 		roomPlayer.setAnsweredThisRound(true);
-		if (correct) {
-			roomPlayer.setScore(roomPlayer.getScore() + 1);
-			room.setTeamScore(room.getTeamScore() + 1);
+		if (correct && roomPlayer.getRole() != PlayerRole.TRAITOR) {
+			int contribution = contributionPerCorrect(room);
+			roomPlayer.setScore(roomPlayer.getScore() + contribution);
+			room.setTeamScore(room.getTeamScore() + contribution);
 		}
 
 		if (room.getTeamScore() >= room.getTargetScore()) {
@@ -946,9 +947,9 @@ public class GameRoomServiceImpl implements GameRoomService {
 		if (viewer != null
 				&& viewer.getRole() != PlayerRole.TRAITOR
 				&& viewer.isAlive()
-				&& (room.getStatus() == RoomStatus.PLAYING || room.getStatus() == RoomStatus.ANSWER_REVEAL)
+				&& room.getStatus() == RoomStatus.PLAYING
 				&& viewer.getAssignedQuestionId() != null
-				&& (room.getStatus() == RoomStatus.ANSWER_REVEAL || !viewer.isAnsweredThisRound())) {
+				&& !viewer.isAnsweredThisRound()) {
 			myQuestion = buildPlayerQuestion(room, viewer);
 		}
 
@@ -983,7 +984,9 @@ public class GameRoomServiceImpl implements GameRoomService {
 				: Math.max(0, MAX_TRICKS_PER_ROUND - viewer.getTricksUsedThisRound());
 
 		Long roleViewerId = viewerId == null ? -1L : viewerId;
-		boolean hideScores = room.getStatus() != RoomStatus.FINISHED && room.getStatus() != RoomStatus.LOBBY;
+		boolean viewerIsHost = viewerId != null && room.getHostPlayerId().equals(viewerId);
+		boolean showPlayerContributions = room.getStatus() != RoomStatus.LOBBY
+				&& room.getStatus() != RoomStatus.ROLE_REVEAL;
 
 		List<RoomPlayerResponse> players = room.getPlayers().stream()
 				.map(p -> new RoomPlayerResponse(
@@ -991,7 +994,8 @@ public class GameRoomServiceImpl implements GameRoomService {
 						p.getUsername(),
 						visibleRoleFor(p, roleViewerId, room),
 						p.isAlive(),
-						hideScores ? 0 : p.getScore(),
+						showPlayerContributions && !Objects.equals(p.getPlayerId(), room.getTraitorPlayerId())
+								? p.getScore() : 0,
 						p.getTricksUsedThisRound(),
 						p.isAnsweredThisRound(),
 						viewerId != null && p.getPlayerId().equals(viewerId) && p.isTraitorUiMode(),
@@ -1004,9 +1008,13 @@ public class GameRoomServiceImpl implements GameRoomService {
 		int interval = votingInterval(Math.max(alive, MIN_PLAYERS_TO_START));
 		int roundsUntilVote = Math.max(0, interval - room.getRoundsSinceLastVote());
 
-		int expectedAnswerCount = (int) playingPlayers(room).stream().filter(RoomPlayer::isAlive).count();
+		int expectedAnswerCount = (int) playingPlayers(room).stream()
+				.filter(RoomPlayer::isAlive)
+				.filter(p -> p.getRole() != PlayerRole.TRAITOR)
+				.count();
 		int answeredCount = (int) playingPlayers(room).stream()
 				.filter(RoomPlayer::isAlive)
+				.filter(p -> p.getRole() != PlayerRole.TRAITOR)
 				.filter(RoomPlayer::isAnsweredThisRound)
 				.count();
 
@@ -1038,7 +1046,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 				room.getMode(),
 				room.getStatus(),
 				room.getTargetScore(),
-				hideScores ? room.getTeamScore() : room.getTeamScore(),
+				room.getTeamScore(),
 				room.getCurrentRound(),
 				room.getMaxPlayers(),
 				winnerMessage,
@@ -1048,7 +1056,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 				voteTally,
 				canApplyTrick,
 				tricksRemaining,
-				viewerId != null && room.getHostPlayerId().equals(viewerId),
+				viewerIsHost,
 				room.getRoleRevealEndsAtMs(),
 				ejectionReveal,
 				roundsUntilVote,
@@ -1057,8 +1065,29 @@ public class GameRoomServiceImpl implements GameRoomService {
 				expectedAnswerCount,
 				correctOptionIndex,
 				room.getAnswerRevealEndsAtMs(),
-				room.getRoundDeadlineMs()
+				room.getRoundDeadlineMs(),
+				contributionPerCorrect(room),
+				teamScorePercent(room),
+				room.getTraitorPlayerId()
 		);
+	}
+
+	private int contributionPerCorrect(GameRoom room) {
+		long aliveCrew = playingPlayers(room).stream()
+				.filter(RoomPlayer::isAlive)
+				.filter(p -> p.getRole() != PlayerRole.TRAITOR)
+				.count();
+		if (aliveCrew <= 0) {
+			return room.getTargetScore();
+		}
+		return (int) Math.ceil((double) room.getTargetScore() / aliveCrew);
+	}
+
+	private int teamScorePercent(GameRoom room) {
+		if (room.getTargetScore() <= 0) {
+			return 0;
+		}
+		return Math.min(100, (int) Math.floor((double) room.getTeamScore() * 100 / room.getTargetScore()));
 	}
 
 	private RoomStateResponse toPublicState(GameRoom room) {
