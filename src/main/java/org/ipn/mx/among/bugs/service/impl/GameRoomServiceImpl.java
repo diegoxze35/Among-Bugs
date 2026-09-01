@@ -22,7 +22,7 @@ import org.ipn.mx.among.bugs.repository.game.GameRoomRepository;
 import org.ipn.mx.among.bugs.repository.player.PlayerRepository;
 import org.ipn.mx.among.bugs.repository.trivia.TriviaRepository;
 import org.ipn.mx.among.bugs.service.GameRoomService;
-import org.ipn.mx.among.bugs.service.GroqTriviaService;
+import org.ipn.mx.among.bugs.service.AiTriviaService;
 import org.ipn.mx.among.bugs.service.JwtService;
 import org.ipn.mx.among.bugs.service.MessageHelper;
 import org.ipn.mx.among.bugs.service.RoomEventPublisher;
@@ -57,7 +57,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 	private final PlayerRepository playerRepository;
 	private final TriviaRepository triviaRepository;
 	private final RoomEventPublisher roomEventPublisher;
-	private final GroqTriviaService groqTriviaService;
+	private final AiTriviaService aiTriviaService;
 	private final MessageHelper messages;
 	private final JwtService jwtService;
 	private final TaskScheduler taskScheduler;
@@ -72,7 +72,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 			PlayerRepository playerRepository,
 			TriviaRepository triviaRepository,
 			RoomEventPublisher roomEventPublisher,
-			GroqTriviaService groqTriviaService,
+			AiTriviaService aiTriviaService,
 			MessageHelper messages,
 			JwtService jwtService,
 			TaskScheduler taskScheduler,
@@ -82,7 +82,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 		this.playerRepository = playerRepository;
 		this.triviaRepository = triviaRepository;
 		this.roomEventPublisher = roomEventPublisher;
-		this.groqTriviaService = groqTriviaService;
+		this.aiTriviaService = aiTriviaService;
 		this.messages = messages;
 		this.jwtService = jwtService;
 		this.taskScheduler = taskScheduler;
@@ -160,7 +160,7 @@ public class GameRoomServiceImpl implements GameRoomService {
 					request.generate().questionCount(),
 					false
 			);
-			triviaRequest = groqTriviaService.generateTrivia(gen);
+			triviaRequest = aiTriviaService.generateTrivia(gen);
 		} else {
 			triviaRequest = new CreateTriviaRequest(
 					request.trivia().title(),

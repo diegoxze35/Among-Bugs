@@ -10,7 +10,7 @@ import org.ipn.mx.among.bugs.domain.dto.response.trivia.TriviaAttemptResponse;
 import org.ipn.mx.among.bugs.domain.dto.response.trivia.TriviaRankingResponse;
 import org.ipn.mx.among.bugs.domain.dto.response.trivia.TriviaResponse;
 import org.ipn.mx.among.bugs.domain.dto.response.trivia.TriviaWithQuestionsResponse;
-import org.ipn.mx.among.bugs.service.GroqTriviaService;
+import org.ipn.mx.among.bugs.service.AiTriviaService;
 import org.ipn.mx.among.bugs.service.PdfTriviaService;
 import org.ipn.mx.among.bugs.service.TriviaService;
 import org.springdoc.core.annotations.ParameterObject;
@@ -34,7 +34,7 @@ public class TriviaController {
 
 	private final TriviaService triviaService;
 	private final PdfTriviaService pdfTriviaService;
-	private final GroqTriviaService groqTriviaService;
+	private final AiTriviaService aiTriviaService;
 
 	@GetMapping
 	public ResponseEntity<Set<TriviaResponse>> getAllTriviaByPlayerId(@AuthenticationPrincipal Long playerId) {
@@ -102,7 +102,7 @@ public class TriviaController {
 			@Valid @RequestBody GenerateTriviaRequest request,
 			@AuthenticationPrincipal Long playerId
 	) {
-		CreateTriviaRequest generated = groqTriviaService.generateTrivia(request);
+		CreateTriviaRequest generated = aiTriviaService.generateTrivia(request);
 		return triviaService.createTrivia(playerId, generated);
 	}
 

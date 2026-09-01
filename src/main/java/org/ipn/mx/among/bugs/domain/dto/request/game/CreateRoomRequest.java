@@ -7,7 +7,7 @@ import org.ipn.mx.among.bugs.domain.dto.request.trivia.CreateTriviaRequest;
 import org.ipn.mx.among.bugs.domain.dto.request.trivia.GenerateTriviaRequest;
 
 /**
- * Crea una sala TEAM con trivia efímera (manual o Groq).
+ * Crea una sala TEAM con trivia efímera (manual o IA).
  * Debe enviarse exactamente uno de: trivia | generate.
  */
 public record CreateRoomRequest(
