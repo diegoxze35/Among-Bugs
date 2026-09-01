@@ -59,6 +59,10 @@ public class JwtValidationFilter extends BasicAuthenticationFilter {
 
 		try {
 			Claims claims = jwtService.extractAllClaims(jwt);
+			if (!jwtService.isAccessToken(claims)) {
+				filterChain.doFilter(request, response);
+				return;
+			}
 			final long playerId = Long.parseLong(claims.getSubject());
 			Object authorities = claims.get("roles");
 			Collection<? extends GrantedAuthority> roles = Arrays.asList(

@@ -941,15 +941,6 @@ public class GameRoomServiceImpl implements GameRoomService {
 		if (room.getStatus() != RoomStatus.FINISHED) {
 			return;
 		}
-		Trivia trivia = triviaRepository.findById(room.getTriviaId()).orElse(null);
-		if (trivia != null && Boolean.TRUE.equals(trivia.getEphemeral())) {
-			// Se elimina después de un delay lógico: el rating aún puede usar triviaId.
-			// Marcamos para limpieza; delete inmediato rompe rating post-partida.
-			// Mantenemos trivia hasta que no haya salas; por ahora no borramos aquí.
-			// Limpieza lazy: si ephemeral y finished, delete on next create list is ok.
-			// Usuario pidió borrar al terminar — borramos ratings first then trivia after rating window.
-			// Practical: leave trivia but filter from public lists (isPublic=false ephemeral).
-		}
 	}
 
 	private boolean allAliveAnswered(GameRoom room) {

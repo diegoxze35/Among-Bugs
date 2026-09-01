@@ -50,7 +50,6 @@ public class PdfTriviaServiceImpl implements PdfTriviaService {
             document.open();
             Locale locale = LocaleContextHolder.getLocale();
             document.addTitle(messageSource.getMessage("trivia.report.title", null, locale));
-            //document.addAuthor("Among Bugs System");
             Paragraph mainTitle = new Paragraph(messageSource.getMessage("trivia.report.main.title", null, locale), TITLE_FONT);
             mainTitle.setAlignment(Element.ALIGN_CENTER);
             mainTitle.setSpacingAfter(20);

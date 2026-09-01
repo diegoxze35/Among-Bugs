@@ -2,10 +2,13 @@ package org.ipn.mx.among.bugs.controller;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.ipn.mx.among.bugs.domain.dto.request.auth.RefreshTokenRequest;
 import org.ipn.mx.among.bugs.domain.dto.request.player.CreatePlayerRequest;
+import org.ipn.mx.among.bugs.domain.dto.response.auth.AuthResponse;
 import org.ipn.mx.among.bugs.domain.dto.response.auth.RegisterResponse;
 import org.ipn.mx.among.bugs.domain.dto.response.player.PlayerResponse;
 import org.ipn.mx.among.bugs.service.AuthService;
+import org.ipn.mx.among.bugs.service.AuthTokenService;
 import org.ipn.mx.among.bugs.service.JwtService;
 import org.ipn.mx.among.bugs.service.PlayerService;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,7 +17,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
 
@@ -25,6 +27,7 @@ public class AuthController {
 
 	private final AuthService service;
 	private final PlayerService playerService;
+	private final AuthTokenService authTokenService;
 
 	@Value("${frontend.email.verification.url.success}")
 	private String successUrl;
@@ -56,14 +59,40 @@ public class AuthController {
 		return ResponseEntity.ok(playerService.getPlayerProfile(playerId));
 	}
 
+	@PostMapping("/refresh")
+	public ResponseEntity<AuthResponse> refresh(
+			@CookieValue(value = JwtService.REFRESH_COOKIE_NAME, required = false) String cookieRefresh,
+			@RequestBody(required = false) RefreshTokenRequest body,
+			HttpServletResponse response
+	) {
+		String refreshToken = cookieRefresh;
+		if ((refreshToken == null || refreshToken.isBlank()) && body != null) {
+			refreshToken = body.refreshToken();
+		}
+		if (refreshToken == null || refreshToken.isBlank()) {
+			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+		}
+
+		try {
+			AuthTokenService.TokenPair tokens = authTokenService.refresh(refreshToken);
+			authTokenService.writeAuthResponse(response, tokens);
+			return ResponseEntity.ok(new AuthResponse(tokens.accessToken(), tokens.refreshToken()));
+		} catch (Exception e) {
+			authTokenService.clearAuthCookies(response);
+			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+		}
+	}
+
 	@PostMapping("/logout")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public void logout(HttpServletResponse response) {
-		Cookie cookie = new Cookie(JwtService.COOKIE_NAME, "");
-		cookie.setHttpOnly(true);
-		cookie.setPath("/");
-		cookie.setMaxAge(0);
-		response.addCookie(cookie);
+	public void logout(
+			@AuthenticationPrincipal Long playerId,
+			HttpServletResponse response
+	) {
+		if (playerId != null && playerId > 0) {
+			authTokenService.revokeAllForPlayer(playerId);
+		}
+		authTokenService.clearAuthCookies(response);
 	}
 
 }

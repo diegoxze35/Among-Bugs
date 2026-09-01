@@ -20,7 +20,6 @@ public interface TriviaService {
 	TriviaWithQuestionsResponse updateTrivia(UpdateTriviaRequest request);
 	void deleteTrivia(Long triviaId);
 
-	// Nuevos métodos para manejar intentos y rankings
 	TriviaAttemptResponse submitAttempt(Long playerId, SubmitTriviaAttemptRequest request);
 	TriviaRankingResponse getTriviaRankings(Long triviaId);
 }

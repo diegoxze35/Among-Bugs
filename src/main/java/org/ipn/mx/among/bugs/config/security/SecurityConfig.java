@@ -3,6 +3,7 @@ package org.ipn.mx.among.bugs.config.security;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.ipn.mx.among.bugs.service.AuthService;
+import org.ipn.mx.among.bugs.service.AuthTokenService;
 import org.ipn.mx.among.bugs.service.JwtService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -36,6 +37,7 @@ public class SecurityConfig {
     private final JwtService jwtService;
     private final MessageSource messageSource;
     private final AuthService authService;
+    private final AuthTokenService authTokenService;
 
     @Bean
     public AuthenticationManager authenticationManager() throws Exception {
@@ -49,7 +51,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/api/rooms/guest-join").permitAll()
-                        .requestMatchers("/ws/**").permitAll() // PERMITIR WEBSOCKET SIN AUTENTICACIÓN
+                        .requestMatchers("/ws/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated()
                 )
@@ -57,7 +59,7 @@ public class SecurityConfig {
                 .addFilter(new JwtAuthenticationFilter(
                                 authenticationManager(),
                                 new ObjectMapper(),
-                                jwtService,
+                                authTokenService,
                                 messageSource,
                                 authService
                         )
@@ -76,7 +78,6 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOriginPatterns(List.of(allowedOrigins.split(",")));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        // Agregamos "Accept-Language" para que tu API responda en español
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept-Language"));
         config.setAllowCredentials(true);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

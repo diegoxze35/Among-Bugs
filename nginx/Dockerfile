@@ -1,13 +1,11 @@
-# Clona el frontend en build time (EC2 solo necesita el repo Among-Bugs)
 FROM node:22-slim AS frontend-build
 
 RUN apt-get update && apt-get install -y git \
   && rm -rf /var/lib/apt/lists/*
 
-ARG FRONTEND_GIT_URL=https://github.com/Manuel32Aguirre/Among-Bugs-Frontend.git
+ARG FRONTEND_GIT_URL=https://github.com/your-org/Among-Bugs-Frontend.git
 ARG FRONTEND_GIT_REF=master
 ARG API_BASE_URL=/api
-# Cambia este valor (ej. fecha o commit) para forzar rebuild del front sin --no-cache
 ARG FRONTEND_CACHE_BUST=1
 
 RUN echo "frontend cache bust: ${FRONTEND_CACHE_BUST}" \

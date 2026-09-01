@@ -1,15 +1,13 @@
 package org.ipn.mx.among.bugs.config.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.Jwts;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.ipn.mx.among.bugs.domain.dto.request.auth.LoginRequest;
 import org.ipn.mx.among.bugs.domain.dto.response.auth.AuthResponse;
 import org.ipn.mx.among.bugs.service.AuthService;
-import org.ipn.mx.among.bugs.service.JwtService;
+import org.ipn.mx.among.bugs.service.AuthTokenService;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -27,14 +25,11 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
-import static org.ipn.mx.among.bugs.service.JwtService.HEADER_STRING;
-import static org.ipn.mx.among.bugs.service.JwtService.TOKEN_PREFIX;
-
 public class JwtAuthenticationFilter extends UsernamePasswordAuthenticationFilter {
 
 	private final AuthenticationManager authenticationManager;
 	private final ObjectMapper objectMapper;
-	private final JwtService jwtService;
+	private final AuthTokenService authTokenService;
 	private final MessageSource messageSource;
 	private final AuthService authService;
 	private static final String CONTENT_TYPE = "application/json";
@@ -44,14 +39,15 @@ public class JwtAuthenticationFilter extends UsernamePasswordAuthenticationFilte
 	public JwtAuthenticationFilter(
 			AuthenticationManager authenticationManager,
 			ObjectMapper objectMapper,
-			JwtService jwtService, MessageSource messageSource,
+			AuthTokenService authTokenService,
+			MessageSource messageSource,
 			AuthService authService
 	) {
 		super();
 		setFilterProcessesUrl(LOGIN_URL);
 		this.authenticationManager = authenticationManager;
 		this.objectMapper = objectMapper;
-		this.jwtService = jwtService;
+		this.authTokenService = authTokenService;
 		this.messageSource = messageSource;
 		this.authService = authService;
 	}
@@ -87,19 +83,11 @@ public class JwtAuthenticationFilter extends UsernamePasswordAuthenticationFilte
 		final String[] playerData = user.getUsername().split(",");
 		final String playerId = playerData[0];
 		final String playerUsername = playerData[1];
-		Claims claims = Jwts
-				.claims()
-				.add("newEmail", playerUsername)
-				.add("roles", objectMapper.writeValueAsString(roles))
-				.build();
-		final String token = jwtService.generateToken(claims, playerId);
-		response.addHeader(HEADER_STRING, TOKEN_PREFIX + token);
-		jakarta.servlet.http.Cookie cookie = new jakarta.servlet.http.Cookie(JwtService.COOKIE_NAME, token);
-		cookie.setHttpOnly(true);
-		cookie.setPath("/");
-		cookie.setMaxAge((int) (jwtService.getExpirationMs() / 1000));
-		response.addCookie(cookie);
-		AuthResponse authResponse = new AuthResponse(token, null);
+
+		AuthTokenService.TokenPair tokens = authTokenService.issuePlayerTokens(playerId, playerUsername, roles);
+		authTokenService.writeAuthResponse(response, tokens);
+
+		AuthResponse authResponse = new AuthResponse(tokens.accessToken(), tokens.refreshToken());
 		response.getWriter().write(objectMapper.writeValueAsString(authResponse));
 		response.setContentType(CONTENT_TYPE);
 		response.setStatus(HttpServletResponse.SC_OK);
