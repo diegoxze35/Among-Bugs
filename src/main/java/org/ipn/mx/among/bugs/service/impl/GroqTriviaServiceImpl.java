@@ -71,7 +71,7 @@ public class GroqTriviaServiceImpl implements GroqTriviaService {
 			MessageHelper messages,
 			@Value("${groq.api-key:}") String apiKey,
 			@Value("${groq.model:qwen/qwen3.6-27b}") String primaryModel,
-			@Value("${groq.fallback-model:openai/gpt-oss-120b}") String fallbackModel,
+			@Value("${groq.fallback-model:openai/gpt-oss-20b}") String fallbackModel,
 			@Value("${groq.temperature:0.85}") double temperature,
 			@Value("${groq.max-completion-tokens:8192}") int maxCompletionTokens,
 			@Value("${groq.api-url:https://api.groq.com/openai/v1/chat/completions}") String apiUrl
@@ -105,7 +105,7 @@ public class GroqTriviaServiceImpl implements GroqTriviaService {
 		String userPrompt = buildUserPrompt(request, locale);
 
 		try {
-			String content = callGroqWithFallback(userPrompt, locale);
+			String content = callGroqWithFallback(userPrompt, locale, request.questionCount());
 			CreateTriviaRequest generated = parseGeneratedTrivia(content, request, locale);
 			validateGeneratedTrivia(generated);
 			return generated;
@@ -117,9 +117,9 @@ public class GroqTriviaServiceImpl implements GroqTriviaService {
 		}
 	}
 
-	private String callGroqWithFallback(String userPrompt, Locale locale) {
+	private String callGroqWithFallback(String userPrompt, Locale locale, int questionCount) {
 		try {
-			return callGroq(primaryModel, userPrompt, locale);
+			return callGroq(primaryModel, userPrompt, locale, questionCount);
 		} catch (IllegalStateException primaryError) {
 			if (fallbackModel == null
 					|| fallbackModel.isBlank()
@@ -127,12 +127,27 @@ public class GroqTriviaServiceImpl implements GroqTriviaService {
 				throw primaryError;
 			}
 			log.warn("Groq primary model {} failed, retrying with {}", primaryModel, fallbackModel);
-			return callGroq(fallbackModel, userPrompt, locale);
+			return callGroq(fallbackModel, userPrompt, locale, questionCount);
 		}
 	}
 
-	private String callGroq(String model, String userPrompt, Locale locale) {
-		Map<String, Object> body = buildRequestBody(model, userPrompt, locale);
+	private String callGroq(String model, String userPrompt, Locale locale, int questionCount) {
+		try {
+			return executeGroqCall(model, userPrompt, locale, questionCount, true);
+		} catch (IllegalStateException extendedError) {
+			log.warn("Groq call with extended params failed for {}: {}", model, extendedError.getMessage());
+			return executeGroqCall(model, userPrompt, locale, questionCount, false);
+		}
+	}
+
+	private String executeGroqCall(
+			String model,
+			String userPrompt,
+			Locale locale,
+			int questionCount,
+			boolean extendedParams
+	) {
+		Map<String, Object> body = buildRequestBody(model, userPrompt, locale, questionCount, extendedParams);
 
 		try {
 			String response = restClient.post()
@@ -154,10 +169,7 @@ public class GroqTriviaServiceImpl implements GroqTriviaService {
 			return contentNode.asText();
 		} catch (org.springframework.web.client.HttpClientErrorException ex) {
 			log.error("Error HTTP llamando a Groq ({}): {}", model, ex.getResponseBodyAsString(), ex);
-			String groqMessage = extractGroqErrorMessage(ex.getResponseBodyAsString());
-			if (groqMessage.contains("model") || groqMessage.contains("Model")) {
-				throw new IllegalStateException(messages.get("groq.contact.error", model));
-			}
+			String groqMessage = sanitizeGroqError(extractGroqErrorMessage(ex.getResponseBodyAsString()));
 			throw new IllegalStateException(messages.get("groq.contact.error", groqMessage));
 		} catch (RestClientException ex) {
 			log.error("Error HTTP llamando a Groq ({})", model, ex);
@@ -168,7 +180,15 @@ public class GroqTriviaServiceImpl implements GroqTriviaService {
 		}
 	}
 
-	private Map<String, Object> buildRequestBody(String model, String userPrompt, Locale locale) {
+	private Map<String, Object> buildRequestBody(
+			String model,
+			String userPrompt,
+			Locale locale,
+			int questionCount,
+			boolean extendedParams
+	) {
+		int tokens = Math.min(maxCompletionTokens, Math.max(2048, questionCount * 700 + 800));
+
 		Map<String, Object> body = new LinkedHashMap<>();
 		body.put("model", model);
 		body.put("messages", List.of(
@@ -177,14 +197,15 @@ public class GroqTriviaServiceImpl implements GroqTriviaService {
 		));
 		body.put("response_format", Map.of("type", "json_object"));
 		body.put("temperature", temperature);
-		body.put("top_p", 0.92);
-		body.put("presence_penalty", 0.35);
-		body.put("frequency_penalty", 0.25);
-		body.put("max_completion_tokens", maxCompletionTokens);
+		body.put("max_completion_tokens", tokens);
 
-		if (model.contains("qwen")) {
+		if (extendedParams) {
+			body.put("top_p", 0.92);
+		}
+
+		if (extendedParams && model.contains("qwen")) {
 			body.put("reasoning_format", "hidden");
-			body.put("reasoning_effort", "high");
+			body.put("reasoning_effort", "medium");
 		}
 
 		return body;
@@ -342,7 +363,7 @@ public class GroqTriviaServiceImpl implements GroqTriviaService {
 
 	private String extractGroqErrorMessage(String responseBody) {
 		if (responseBody == null || responseBody.isBlank()) {
-			return "empty response";
+			return "respuesta vacia";
 		}
 		try {
 			JsonNode errorNode = objectMapper.readTree(responseBody).path("error").path("message");
@@ -351,7 +372,15 @@ public class GroqTriviaServiceImpl implements GroqTriviaService {
 			}
 		} catch (Exception ignored) {
 		}
-		return responseBody.length() > 180 ? responseBody.substring(0, 180) : responseBody;
+		return responseBody.length() > 220 ? responseBody.substring(0, 220) : responseBody;
+	}
+
+	private String sanitizeGroqError(String message) {
+		if (message == null || message.isBlank()) {
+			return "error desconocido";
+		}
+		String cleaned = message.trim().replaceAll("\\s+", " ");
+		return cleaned.length() > 220 ? cleaned.substring(0, 220) + "…" : cleaned;
 	}
 
 	private String sanitizeText(String value, int minLength, int maxLength, String fallback) {
